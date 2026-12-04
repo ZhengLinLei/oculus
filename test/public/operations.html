@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Oculus · Operations</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/operations.js"></script>
+</head>
+<body>
+  <header class="top">
+    <strong>OCULUS <span> / OPERATIONS</span></strong>
+    <a id="demo-dashboard" href="/dashboard" hidden>Dashboard</a>
+  </header>
+  <main class="shell wide">
+    <h1>Operations</h1>
+    <form class="card content" id="project-form">
+      <div class="filters">
+        <label>Project path
+          <input id="project-path" required placeholder="workspace/site/environment" autocomplete="off">
+        </label>
+        <label>Report credential
+          <input id="project-token" required type="password" autocomplete="off">
+        </label>
+      </div>
+      <button>Add project</button>
+    </form>
+    <p id="operations-status" role="status"></p>
+    <button id="refresh-operations" class="secondary">Refresh</button>
+    <div id="operations-results"></div>
+  </main>
+</body>
+</html>

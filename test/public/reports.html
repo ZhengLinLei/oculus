@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Oculus · Reports</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/report-ui.js"></script>
+</head>
+<body>
+  <header class="top">
+    <strong>OCULUS <span> / REPORTS</span></strong>
+    <a href="/dashboard">Dashboard</a>
+  </header>
+  <main class="shell wide">
+    <h1>Reports</h1>
+    <p id="reports-status" role="status">Loading events…</p>
+    <button id="generate">Generate synthetic sessions</button>
+    <form class="card content" id="report-form">
+      <div class="filters">
+        <label>Report
+          <select name="report">
+            <option value="funnel">Custom funnel</option>
+            <option value="retention">Retention cohorts</option>
+            <option value="activity">Return activity and feature adoption</option>
+            <option value="paths">Path explorer</option>
+            <option value="segments">Behavioral segments</option>
+            <option value="trends">Daily trends</option>
+            <option value="weekdays">Weekday comparison</option>
+            <option value="cohorts">Cohort comparison</option>
+            <option value="focus">Keyboard focus paths</option>
+            <option value="keyboard">Keyboard activation</option>
+            <option value="regressions">Release change analysis</option>
+            <option value="health">Integration health</option>
+            <option value="releases">Release comparison</option>
+            <option value="support">Support requests</option>
+            <option value="variants">Experiment variants</option>
+          </select>
+        </label>
+        <label>Event or feature
+          <input name="event" value="account_created" placeholder="click@signup">
+        </label>
+      </div>
+      <label data-fields="funnel">Funnel steps, optional steps marked with ?
+        <textarea name="steps" rows="3">section_visible
+click?
+form_start
+account_created</textarea>
+      </label>
+      <div class="filters" data-fields="funnel">
+        <label>Scope<select name="scope"><option value="session">Session</option><option value="visitor">Visitor across sessions</option></select></label>
+        <label>Window in minutes<input name="minutes" type="number" min="1" value="1440"></label>
+      </div>
+      <label data-fields="retention" hidden>Start event
+        <input name="anchor" value="first_seen" placeholder="first_seen">
+      </label>
+      <label data-fields="paths" hidden>Direction
+        <select name="direction"><option value="after">After the event</option><option value="before">Before the event</option></select>
+      </label>
+      <label data-fields="variants cohorts" hidden>Exposure event
+        <input name="exposure" value="business/experiment_exposure">
+      </label>
+      <div class="filters" data-fields="regressions" hidden>
+        <label>Baseline release<input name="baseline" value="baseline"></label>
+        <label>Comparison release<input name="compared" value="current"></label>
+      </div>
+      <button>Run report</button>
+      <label>Saved preset<select id="preset-list"><option value="">Select a preset</option></select></label>
+      <label>Preset name<input id="preset-name" maxlength="60" placeholder="Signup funnel"></label>
+      <button type="button" class="secondary" id="save-query">Save preset</button>
+      <button type="button" class="secondary" id="copy-query">Copy report link</button>
+    </form>
+    <section class="card content">
+      <div class="plot-head"><h2 id="report-title">Results</h2><div><button class="secondary" id="export" disabled>Export CSV</button> <button class="secondary" id="export-chart" hidden>Export PNG</button></div></div>
+      <p id="report-summary" role="status"></p>
+      <canvas id="trend-chart" role="img" aria-label="Daily event counts" hidden></canvas>
+      <div class="table-wrap">
+        <table><thead id="report-head"></thead><tbody id="report-body"></tbody></table>
+      </div>
+    </section>
+    <section class="card content">
+      <h2>Notes for this report query</h2>
+      <form id="report-notes">
+        <label>Aggregate report note<textarea id="report-note" rows="2" maxlength="500" required></textarea></label>
+        <button>Add note</button>
+      </form>
+      <ul id="report-note-list" aria-live="polite"></ul>
+    </section>
+  </main>
+</body>
+</html>

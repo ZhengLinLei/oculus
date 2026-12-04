@@ -1,0 +1,58 @@
+name: Browser checks
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { engine: chromium, scenario: chromium-desktop }
+          - { engine: firefox, scenario: firefox-desktop }
+          - { engine: webkit, scenario: webkit-desktop }
+          - { engine: chromium, scenario: chromium-touch }
+          - { engine: webkit, scenario: webkit-touch }
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+
+      - run: npm ci
+
+      - run: npm run build
+
+      - name: Install browser test tooling
+        run: |
+          npm install --no-save --package-lock=false playwright@1.58.2
+          npx playwright install --with-deps "$BROWSER_ENGINE"
+        env:
+          BROWSER_ENGINE: ${{ matrix.engine }}
+
+      - name: Run browser scenario
+        env:
+          OCULUS_BROWSER_SCENARIO: ${{ matrix.scenario }}
+        run: |
+          node test/server.mjs >"${RUNNER_TEMP}/oculus-demo.log" 2>&1 &
+          demo_pid=$!
+          trap 'kill "$demo_pid" 2>/dev/null || true' EXIT
+          for attempt in {1..20}; do
+            if curl --silent --fail http://127.0.0.1:4173/ > /dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          curl --silent --show-error --fail http://127.0.0.1:4173/ > /dev/null
+          node test/browser-smoke.mjs

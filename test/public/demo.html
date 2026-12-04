@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Field Notes · Oculus demo</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/dist/oculus.js"></script>
+  <script defer src="/demo.js"></script>
+</head>
+<body>
+  <header class="top" oculus-replay oculus-header="demo-nav">
+    <strong oculus-replay-text="OCULUS / DEMO">OCULUS <span> / DEMO</span></strong>
+    <a href="/dashboard" target="_blank" rel="noopener" oculus-a="dashboard">Open dashboard</a>
+  </header>
+  <main class="shell" oculus-replay>
+    <section class="capture card" aria-label="Telemetry controls">
+      <div><strong>Session recording</strong><p id="status" role="status">Recording is off. Start to share interactions with the local demo server.</p></div>
+      <button id="toggle">Start recording</button>
+    </section>
+    <details class="card content" id="annotation-inspector">
+      <summary>Inspect Oculus annotations</summary>
+      <button id="inspect-annotations" type="button">Scan page</button>
+      <ul id="annotation-issues" aria-live="polite"></ul>
+    </details>
+    <section class="hero card" oculus-section="intro">
+      <p class="eyebrow" oculus-replay-text="INTERACTION PLAYGROUND">INTERACTION PLAYGROUND</p>
+      <h1 oculus-replay-text="Field Notes">Field Notes</h1>
+      <p>Explore the page, open the image, try the clipboard, or create a demo account. Your activity appears in the Oculus dashboard while recording is on.</p>
+      <a class="button secondary" oculus-replay-text="Explore the gallery" href="#gallery" oculus-a="jump-gallery">Explore the gallery</a>
+    </section>
+    <section class="card content" id="gallery" oculus-section="gallery">
+      <h2 oculus-replay-text="Gallery">Gallery</h2>
+      <button id="open-image" oculus-replay-text="Open landscape" class="image-button" oculus-btn="open-landscape">
+        <img id="landscape" width="800" height="320" alt="Illustration of layered hills at sunset" oculus-img="landscape">
+        <span>Open landscape</span>
+      </button>
+      <dialog id="image-dialog" oculus-replay-text="Landscape preview">
+        <img id="large-image" width="800" height="320" alt="Illustration of layered hills at sunset">
+        <form method="dialog"><button oculus-btn="close-image">Close</button></form>
+      </dialog>
+    </section>
+    <section class="card content" oculus-section="gesture-test">
+      <h2 oculus-replay-text="Gesture test area">Gesture test area</h2>
+      <p>Drag across the pad to test pointer movement. On a touchscreen, swipe on the pad and then scroll the page outside it to compare the two interactions.</p>
+      <div class="gesture-pad" oculus-replay-box oculus-tag="gesture-pad" aria-hidden="true"></div>
+    </section>
+    <section class="card content" oculus-section="clipboard">
+      <h2 oculus-replay-text="Clipboard">Clipboard</h2>
+      <p oculus-tag="sample-text">Copy this text and paste it into the field below.</p>
+      <label for="notes" oculus-replay-text="Draft notes">Draft notes</label>
+      <textarea id="notes" rows="3" placeholder="Paste here" oculus-tag="notes"></textarea>
+    </section>
+    <section class="card content" oculus-section="account">
+      <h2 oculus-replay-text="Demo account">Demo account</h2>
+      <form id="account" oculus-form="signup">
+        <label for="alias" oculus-replay-text="Display name">Display name</label>
+        <input id="alias" required placeholder="Trail Explorer">
+        <button oculus-btn="create-account" oculus-replay-text="Create demo account">Create demo account</button>
+      </form>
+      <p id="account-status" role="status"></p>
+    </section>
+    <section class="card content" oculus-section="navigation">
+      <h2 oculus-replay-text="Navigation">Navigation</h2>
+      <p>Open the linked page and use the browser’s Back button to test quick returns.</p>
+      <a id="route-link" href="/demo/return" oculus-a="related-page">Open related page</a>
+    </section>
+    <section class="card content" oculus-section="feedback">
+      <h2 oculus-replay-text="Feedback and support">Feedback and support</h2>
+      <form id="feedback-form">
+        <label>What made the task difficult?
+          <select name="reason"><option value="confusing">Confusing</option><option value="slow">Slow</option><option value="error">Error</option><option value="missing_information">Missing information</option><option value="other">Other</option></select>
+        </label>
+        <button>Send feedback</button>
+      </form>
+      <form id="support-form">
+        <label>Support topic
+          <select name="topic"><option value="signup">Signup</option><option value="navigation">Navigation</option><option value="performance">Performance</option><option value="other">Other</option></select>
+        </label>
+        <label><input name="share" type="checkbox" required> Attach my recorded session to this local support request</label>
+        <button>Request support</button>
+      </form>
+      <p id="feedback-status" role="status"></p>
+    </section>
+    <section class="card content" oculus-section="history">
+      <h2 oculus-replay-text="Session history">Session history</h2>
+      <button id="history" oculus-btn="fetch-history">Load history</button>
+      <button id="more" hidden oculus-btn="more-history">Load older sessions</button>
+      <p id="history-status" role="status"></p>
+      <ol id="sessions"></ol>
+    </section>
+  </main>
+</body>
+</html>
