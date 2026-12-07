@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { clickProbabilities, kinematics, predictPoint, predictionTracker } from 'oculus/debug';
+import { clickProbabilities, kinematics, predictPoint, predictionTracker } from 'oculus';
 
 // A pointer moving right at `speed` px/s, sampled every 16 ms, optionally braking.
 function trace({ from = [100, 300], speed = 800, ms = 240, braking = 0 }) {

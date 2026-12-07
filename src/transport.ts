@@ -129,6 +129,16 @@ export class EventQueue {
     return result;
   }
 
+  private leaving = false;
+
+  /**
+   * Marks the page as being left (pagehide), so requests use keepalive even when the page is still visible, as it is
+   * during a same-tab navigation. Cleared when the page is shown again.
+   */
+  setLeaving(leaving: boolean): void {
+    this.leaving = leaving;
+  }
+
   /** Sends queued batches in order. Resolves true once the queue is empty, false if delivery must wait. */
   async flush(): Promise<boolean> {
     if (this.pending) {
@@ -190,10 +200,20 @@ export class EventQueue {
       } catch {
         // A diagnostic callback must not interrupt delivery.
       }
-      const response = await fetch(new URL('events', this.base), {
+      // keepalive lets a request outlive the page, but browsers cap in-flight keepalive bodies (64 KiB in Chrome),
+      // so use it only while the page is being hidden or left, and retry without it if the browser refuses.
+      const request = (keepalive: boolean) => fetch(new URL('events', this.base), {
         method: 'POST', headers: { 'Content-Type': 'application/json', ...this.authorization() },
-        credentials: this.credentials, body, keepalive: true, signal
+        credentials: this.credentials, body, keepalive, signal
       });
+      const hidden = this.leaving || (typeof document !== 'undefined' && document.visibilityState === 'hidden');
+      let response: Response;
+      try {
+        response = await request(hidden);
+      } catch (error) {
+        if (!hidden || signal.aborted) throw error;
+        response = await request(false);
+      }
       if (response.ok) return 'sent';
       return isPermanentRejection(response.status) ? 'rejected' : 'failed';
     } catch {

@@ -39,6 +39,11 @@ tracker.start('storefront');
 | `autoCapture` | Off by default. `true` or `{ ignore, useText, sections, routes }`. Derives targets for unannotated controls and named sections; see [automatic capture](#automatic-capture). |
 | `domReplay` | Off by default. `true` or `{ roots, maskAllText, images, styles, maxSnapshotBytes, maxMutationBytesPerMinute }`. Records a masked, script-free DOM copy for replay; see [DOM replay](session-replay.md#dom-replay). |
 | `mood` | Off by default. `true` or [mood reader options](mood-recognition.md) to report recognized behavioural states as `mood` and `mood_end` events. Capture also requires `consent({ mood: true })`. |
+| `idleMs` | Default 60 000. Reports `idle` with its duration once input resumes after this long without input while the page is visible (the dashboard shows it as AFK). `false` turns it off. |
+| `clickOutcomes` | Default `true`. Reports `dead_click` when a click on something that looks clickable has no visible effect within one second, and `error_click` when a frontend error follows it. See [derived signals](#derived-signals). |
+| `clickIntent` | Off by default. Predicts clicks from cursor motion and reports each prediction with whether the click came (`click_intent`). |
+| `touchSignals` | Default `true`. Reports `rage_tap`, `tap_miss` (a tap just outside a control) and pinch `zoom`. |
+| `formFields` | Default `true`. Reports one `form_field` event per visit to a field of an annotated form, and the last edited field in `form_abandon`. Values are never read. |
 | `honorGlobalPrivacyControl` | Default `true`: `start()` captures nothing when the browser sends Global Privacy Control. |
 | `credentials`, `eventToken` | Fetch credential mode and optional ingest bearer. Keep history/report/admin credentials off the browser. |
 
@@ -66,10 +71,30 @@ Remove `eventToken` when a same-origin proxy adds the scoped ingest credential. 
 | `inspectAutoTargets(root?, options?)` | List the targets `autoCapture` would derive under `root`, with how each ID was derived (`testid`, `id`, `name`, `text`, `path`) and a `duplicate` flag. Run it in development to review IDs before enabling capture. |
 | `routeLabel(pathname)` | The default route label: `/orders/7c9e…/items/42` becomes `/orders/:id/items/:id`. |
 | `history(cursor?)`, `capabilities()` | Load paginated sessions or inspect the supported ingest versions and apply the advertised batch limit. |
+| `trackHelp(state, trigger, target?)` | Report what a visitor did with a help offer (`shown`, `accepted`, `dismissed`) and the mood or fast signal that opened it. The [help component](help.md) calls this for you. |
 | `inspect()` | The tracker's live state for developer tools: started, page, visitor and session IDs, endpoint, pending events, mood consent, whether Global Privacy Control blocks capture, and enabled features. No event payloads. |
 | `onBatch(listener)` | Observe each outgoing batch body (JSON) before it is sent. Returns a function that stops observing. Like the `inspectBatch` option, but attachable at any time and by several tools. |
 | `Oculus.latest()` | The most recently created tracker, so script-tag tools such as the [debug addon](debug.md) can find it without a reference. |
 | `flush()` | Attempt to send the pending queue immediately. A false result leaves undelivered data queued while capture remains active. If the receiver refuses a request with a 4xx status other than 408 or 429, the SDK splits the request until it isolates the refused event, drops that event and counts it in `diagnostics` and `delivery_health`. Other failures are retried with backoff. |
+
+## Derived signals
+
+These events are computed in the browser from interaction timing. They never carry text or field values. The [HTTP contract](../contracts/README.md#derived-signal-events) lists their wire fields.
+
+| Signal | When it is reported |
+| --- | --- |
+| Reload, back/forward | The first `page_view` of a document carries `navigation` (`navigate`, `reload`, `back_forward`, `prerender`) from the Navigation Timing API. |
+| Left and came back | With `lifecycle`, `pagehide` reports `lifecycle` `leave`. The next `visible` or `restored` carries `awayMs`, the time since the page was hidden or left. Requests made while leaving use `keepalive`, so they outlive the page. |
+| AFK | `idle` with `durationMs` after `idleMs` without pointer, key, scroll or touch input while the page is visible. Reported when input resumes or the view ends. |
+| Dead click | A click on a link, button, control or `cursor: pointer` element (form fields excluded) followed for one second by no DOM change outside the root element, no focus move, input, change, submit, scroll, navigation or window blur. |
+| Error click | A script error or unhandled rejection within that second. |
+| Click prediction | With `clickIntent`, every 100 ms the predictor scores annotated and automatically captured controls in view. A prediction of at least 50 % is reported once it resolves: `clicked: true` with `leadMs` when the click comes within 1.5 s, otherwise `false`. Each control has a two-second cooldown. The predictor is the same one the [debug view](debug.md) draws. |
+| Form fields | One `form_field` per field visit: `field` (from `oculus-field`, `name` or `id`, else `field-N`), time in the field, `corrections` (delete operations), `invalid` and `filled`. |
+| Rage tap | Three or more touch taps within 700 ms and 32 px, reported once when the burst ends. |
+| Missed tap | A touch tap on nothing interactive within 24 px of a control, reported with that control and the distance. |
+| Zoom | A pinch-zoom that changes the visual viewport scale by at least 0.05, reported after 400 ms of settling. Frequent zooms suggest text or targets that are too small. |
+
+The classic script and the ES module also export the predictor functions (`kinematics`, `predictPoint`, `clickProbabilities`, `predictionTracker`) for your own UI.
 
 ## Automatic capture
 

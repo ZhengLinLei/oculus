@@ -66,7 +66,7 @@ if (import.meta.env.DEV) {
 | `isOpen`, `viewEnabled` | Current state. |
 | `destroy()` | Remove everything and stop listening. |
 
-Also exported: `attachedDebug()` (the current handle), `debugRequested()` (the `?oculus_debug` check), and the pure prediction functions `kinematics`, `predictPoint`, `clickProbabilities` and `predictionTracker`.
+Also exported: `attachedDebug()` (the current handle) and `debugRequested()` (the `?oculus_debug` check). The prediction functions (`kinematics`, `predictPoint`, `clickProbabilities`, `predictionTracker`) live in the core (`oculus`), which also uses them for the `clickIntent` option.
 
 The addon reads the tracker through two core methods you can use directly: `oculus.inspect()` returns its live state, and `oculus.onBatch(listener)` observes each outgoing batch body. See the [SDK reference](sdk-reference.md#methods-and-integration-helpers).
 

@@ -1,5 +1,7 @@
 import { eventWeight } from './analytics.js';
 import { renderInsights } from '/insights.js';
+import { renderHeatmaps } from '/heatmaps.js';
+import { renderSignals } from '/signals.js';
 import { sessionReplay } from '/replay.js';
 import { mountShell, getRange, onRangeChange, icon, emptyState } from '/shell.js';
 import { lineChart, stackedChart, dayKey, dayRange, formatDay } from '/charts.js';
@@ -184,7 +186,9 @@ function render() {
   renderSessions(session ? matching : inRange, session);
   replay.update(session, visible, events);
   void renderMood();
+  renderSignals(visible);
   draw();
+  void renderHeatmaps(visible, events);
 }
 
 function listEmpty(text) {

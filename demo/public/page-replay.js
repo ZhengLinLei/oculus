@@ -107,8 +107,33 @@ export function drawPage(canvas, frame) {
   return true;
 }
 
+const seconds = ms => ms >= 60_000 ? Math.floor(ms / 60_000) + ' min ' + Math.round(ms % 60_000 / 1000) + ' s' : (ms / 1000).toFixed(1) + ' s';
+
 export function actionLabel(event) {
   if (event.kind === 'replay_scroll') return 'Scroll · ' + event.y + ' px down';
+  if (event.kind === 'page_view') {
+    const how = { reload: 'reloaded the page', back_forward: 'came back with back/forward', prerender: 'prerendered', navigate: 'opened' }[event.navigation];
+    return 'Page view · ' + event.page + (how ? ' · ' + how : '');
+  }
+  if (event.kind === 'lifecycle') {
+    if (event.state === 'leave') return 'Left the page';
+    if (event.state === 'hidden') return 'Switched away (tab hidden)';
+    if (event.state === 'restored') return 'Came back (restored)' + (event.awayMs !== undefined ? ' after ' + seconds(event.awayMs) : '');
+    return event.awayMs !== undefined ? 'Came back after ' + seconds(event.awayMs) : 'Page visible';
+  }
+  if (event.kind === 'idle') return 'AFK · no input for ' + seconds(event.durationMs);
+  if (event.kind === 'click_intent') {
+    return 'Predicted click ' + Math.round(event.probability * 100) + '% · ' + (event.clicked ? 'clicked' : 'no click') + (event.target ? ' · ' + event.target.id : '');
+  }
+  if (event.kind === 'form_field') {
+    return 'Field ' + event.field + ' · ' + seconds(event.durationMs) + (event.corrections ? ' · ' + event.corrections + ' corrections' : '') +
+      (event.invalid ? ' · invalid' : '') + (event.filled ? '' : ' · left empty');
+  }
+  if (event.kind === 'form_abandon' && event.field) return 'Form abandoned at ' + event.field + (event.target ? ' · ' + event.target.id : '');
+  if (event.kind === 'rage_tap') return 'Rage tap · ' + event.taps + ' taps' + (event.target ? ' · ' + event.target.id : '');
+  if (event.kind === 'tap_miss') return 'Missed tap · ' + event.distance + ' px from ' + event.control.id;
+  if (event.kind === 'zoom') return 'Pinch-zoom · ' + event.scale + '×';
+  if (event.kind === 'help') return 'Help ' + event.state + ' · ' + event.trigger + (event.target ? ' · ' + event.target.id : '');
   if (event.kind === 'mood') {
     const where = event.target ? ' · ' + (typeof event.target === 'string' ? event.target : event.target.id ?? event.target.label ?? '') : '';
     return 'Mood · ' + (event.mood ?? 'unknown') + (typeof event.score === 'number' ? ' ' + event.score.toFixed(2) : '') +
@@ -250,17 +275,25 @@ function appendStyles(doc, styles) {
       doc.head.append(link);
     } else if (typeof style.text === 'string') {
       const element = doc.createElement('style');
-      element.textContent = style.text;
+      element.append(doc.createTextNode(style.text));
       doc.head.append(element);
     }
   }
 }
+
+/**
+ * The recorded page's CSS animations and transitions ran on the visitor's device; the frame shows their end state
+ * instead of replaying them every time it is rebuilt.
+ */
+export const FREEZE_ANIMATIONS = '*,*::before,*::after{animation-duration:1ms!important;animation-delay:-1ms!important;' +
+  'animation-iteration-count:1!important;transition:none!important;scroll-behavior:auto!important}';
 
 /** Rebuilds the snapshot in `doc` (the sandboxed frame's document) and returns the ID map for mutations. */
 export function buildDomSnapshot(doc, snapshot) {
   // Keep the Content Security Policy element; replace only previously rebuilt style sheets.
   for (const element of Array.from(doc.head.querySelectorAll('style, link'))) element.remove();
   appendStyles(doc, snapshot.styles);
+  appendStyles(doc, [{ text: FREEZE_ANIMATIONS }]);
   for (const [name, value] of Object.entries(snapshot.html ?? {})) if (safeAttribute(name, value)) doc.documentElement.setAttribute(name, value);
   const root = doc.body;
   root.replaceChildren?.();
@@ -318,10 +351,12 @@ export function domPlayer(frame) {
     pending = undefined;
     const doc = frame.contentDocument;
     const changes = dom.mutations.filter(event => event.snapshot === current.id);
-    if (snapshot !== current || time < applied) {
+    // Compare by ID: the dashboard reloads events every few seconds, which creates new but identical objects.
+    if (snapshot?.id !== current.id || time < applied) {
       snapshot = current;
       map = buildDomSnapshot(doc, current);
-      applied = current.time - 1;
+      // A playhead before the snapshot (the view's first milliseconds) must not count as seeking backwards later.
+      applied = Math.min(current.time - 1, time);
     }
     for (const event of changes) {
       if (event.time <= applied || event.time > time) continue;

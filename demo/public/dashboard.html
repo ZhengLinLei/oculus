@@ -29,6 +29,7 @@
         <a href="#friction">Friction</a>
         <a href="#mood">Mood</a>
         <a href="#heatmaps">Heatmaps</a>
+        <a href="#signals">Signals</a>
         <a href="#sessions">Sessions &amp; replay</a>
       </nav>
 
@@ -127,34 +128,75 @@
       <div class="grid cols-2">
         <section class="card" aria-labelledby="density-title">
           <div class="card-header">
-            <div class="titles"><h2 id="density-title">Interaction density</h2><p>Viewport position on the floor, weighted event count as height. Drag to rotate.</p></div>
+            <div class="titles"><h2 id="density-title">Interaction density</h2><p>The recorded page on the floor, weighted event count as column height. Drag to rotate and tilt.</p></div>
             <div class="card-tools">
-              <label class="field"><span class="sr-only">Plot</span><select id="metric"><option value="pointer">Pointer samples</option><option value="click">Clicks and taps</option><option value="pointer_down">Pointer presses</option></select></label>
+              <label class="field"><span class="sr-only">Page</span><select id="heat-page" disabled></select></label>
+              <label class="field"><span class="sr-only">Plot</span><select id="metric"><option value="pointer">Pointer samples</option><option value="click">Clicks and taps</option><option value="pointer_down">Pointer presses</option><option value="dead_click">Dead clicks</option><option value="error_click">Error clicks</option><option value="rage_tap">Rage taps</option><option value="tap_miss">Missed taps</option></select></label>
               <button id="left" class="icon-btn small" type="button" aria-label="Rotate left" data-tooltip="Rotate left"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.11 8.53L5.7 7.11C4.8 8.27 4.24 9.61 4.07 11h2.02c.14-.87.49-1.72 1.02-2.47zM6.09 13H4.07c.17 1.39.72 2.73 1.62 3.89l1.41-1.42c-.52-.75-.87-1.59-1.01-2.47zm1.01 5.32c1.16.9 2.51 1.44 3.9 1.61V17.9c-.87-.15-1.71-.49-2.46-1.03L7.1 18.32zM13 4.07V1L8.45 5.55 13 10V6.09c2.84.48 5 2.94 5 5.91s-2.16 5.43-5 5.91v2.02c3.95-.49 7-3.85 7-7.93s-3.05-7.44-7-7.93z"/></svg></button>
               <button id="right" class="icon-btn small" type="button" aria-label="Rotate right" data-tooltip="Rotate right"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15.55 5.55L11 1v3.07C7.06 4.56 4 7.92 4 12s3.05 7.44 7 7.93v-2.02c-2.84-.48-5-2.94-5-5.91s2.16-5.43 5-5.91V10l4.55-4.45zM19.93 11c-.17-1.39-.72-2.73-1.62-3.89l-1.42 1.42c.54.75.88 1.6 1.02 2.47h2.02zM13 17.9v2.02c1.39-.17 2.74-.71 3.9-1.61l-1.44-1.44c-.75.54-1.59.89-2.46 1.03zm3.89-2.42l1.42 1.41c.9-1.16 1.45-2.5 1.62-3.89h-2.02c-.14.87-.48 1.72-1.02 2.48z"/></svg></button>
             </div>
           </div>
           <div class="card-body">
+            <div id="density-stage" class="density-stage" hidden role="img" aria-label="3D columns of event counts standing on the recorded page"></div>
             <canvas id="chart" class="plot-canvas" role="img" aria-label="3D chart of event counts by normalized viewport position"></canvas>
           </div>
           <div class="card-footer"><span id="chart-status"></span></div>
         </section>
         <section class="card" aria-labelledby="section-map-title">
           <div class="card-header"><div class="titles"><h2 id="section-map-title">Section heatmaps</h2>
-            <p>Positions relative to the annotated section, per viewport group. Sampled events are weighted by inclusion rate.</p></div></div>
+            <p>The section as recorded, with positions relative to it, per viewport group. Sampled events are weighted by inclusion rate.</p></div></div>
           <div class="card-body stack">
             <div class="filter-bar">
               <label class="field"><span>Section</span><select id="map-section" disabled></select></label>
-              <label class="field"><span>Plot</span><select id="map-metric"><option value="pointer">Pointer samples</option><option value="click">Clicks and taps</option><option value="pointer_down">Pointer presses</option></select></label>
+              <label class="field"><span>Plot</span><select id="map-metric"><option value="pointer">Pointer samples</option><option value="click">Clicks and taps</option><option value="pointer_down">Pointer presses</option><option value="dead_click">Dead clicks</option><option value="error_click">Error clicks</option><option value="rage_tap">Rage taps</option><option value="tap_miss">Missed taps</option></select></label>
               <label class="field"><span>Intensity</span><select id="map-scale"><option value="local">Per viewport group</option><option value="shared">Shared scale</option><option value="share">Share of group total</option></select></label>
               <label class="field min-field"><span>Min. samples</span><input id="map-min" type="number" min="1" value="1"></label>
+              <label class="field"><span>Display</span><select id="map-display"><option value="density">Density</option><option value="elements">By element</option></select></label>
             </div>
-            <label class="field"><span>Reference screenshot (optional, stays in this browser)</span>
+            <label class="field" id="map-overlay-field"><span>Reference screenshot (only for pages without a recorded render; stays in this browser)</span>
               <input id="map-overlay" type="file" accept="image/png,image/jpeg,image/webp">
             </label>
             <div id="section-maps" class="section-maps"></div>
             <div class="heat-scale" aria-hidden="true">Low <i><b style="background:#e8f0fe"></b><b style="background:#aecbfa"></b><b style="background:#669df6"></b><b style="background:#1a73e8"></b><b style="background:#174ea6"></b></i> High</div>
           </div>
+        </section>
+      </div>
+
+      <section class="card" aria-labelledby="attention-title">
+        <div class="card-header"><div class="titles"><h2 id="attention-title">Attention map</h2>
+          <p>How long each part of the page was on screen, summed over views of the page selected above. Hidden-tab and AFK time do not count. Dashed lines show how far the views scrolled.</p></div></div>
+        <div class="card-body"><div id="attention-stage" class="attention-stage"></div></div>
+        <div class="card-footer"><span id="attention-status"></span></div>
+      </section>
+
+      <!-- Signals -->
+      <div class="section-title" id="signals"><h2>Signals</h2></div>
+      <div class="grid cols-2">
+        <section class="card" aria-labelledby="problems-title">
+          <div class="card-header"><div class="titles"><h2 id="problems-title">Clicks that did not work</h2>
+            <p>Dead clicks (no visible effect within 1 s), error clicks (a frontend error followed), rage taps and taps that just missed a control.</p></div></div>
+          <div class="table-wrap"><table><thead><tr><th>Target</th><th class="num">Dead</th><th class="num">Error</th><th class="num">Rage taps</th><th class="num">Missed taps</th></tr></thead><tbody id="problem-rows"></tbody></table></div>
+        </section>
+        <section class="card" aria-labelledby="intent-title">
+          <div class="card-header"><div class="titles"><h2 id="intent-title">Click prediction</h2>
+            <p id="intent-summary">Predicted clicks (<code>clickIntent</code>) and whether the visitor clicked.</p></div></div>
+          <div class="table-wrap"><table><thead><tr><th>Target</th><th class="num">Predicted</th><th class="num">Clicked</th><th class="num">Avg. p</th></tr></thead><tbody id="intent-rows"></tbody></table></div>
+          <div class="card-body"><h3 class="caption">Calibration</h3><div id="intent-calibration" class="calibration"></div></div>
+        </section>
+        <section class="card span-2" aria-labelledby="fields-title">
+          <div class="card-header"><div class="titles"><h2 id="fields-title">Form fields</h2>
+            <p>Per field: visits, mean time, corrections (deletions), validation failures, left empty, and abandonment at that field. Values are never recorded.</p></div></div>
+          <div class="table-wrap"><table><thead><tr><th>Form</th><th>Field</th><th class="num">Visits</th><th class="num">Mean time</th><th class="num">Corrections</th><th class="num">Invalid</th><th class="num">Left empty</th><th class="num">Abandoned here</th></tr></thead><tbody id="field-rows"></tbody></table></div>
+        </section>
+        <section class="card" aria-labelledby="presence-title">
+          <div class="card-header"><div class="titles"><h2 id="presence-title">Presence</h2>
+            <p>Reloads, returns, time away and AFK stretches (no input for a minute or more).</p></div></div>
+          <dl id="presence" class="metric-list"></dl>
+        </section>
+        <section class="card" aria-labelledby="help-title">
+          <div class="card-header"><div class="titles"><h2 id="help-title">Help component</h2>
+            <p>Offers made by <code>oculus/help</code> and what visitors did with them.</p></div></div>
+          <div class="table-wrap"><table><thead><tr><th>Trigger</th><th class="num">Shown</th><th class="num">Accepted</th><th class="num">Dismissed</th></tr></thead><tbody id="help-rows"></tbody></table></div>
         </section>
       </div>
 
@@ -205,7 +247,7 @@
             </div>
             <p id="replay-action">No action at this position yet.</p>
             <div class="legend replay-legend">
-              <span class="mood-frustrated"><i></i>Frustrated</span><span class="mood-confused"><i></i>Confused</span><span class="mood-lost"><i></i>Lost</span><span style="--c:#5f6368"><i style="border-radius:1px"></i>Friction</span>
+              <span class="mood-frustrated"><i></i>Frustrated</span><span class="mood-confused"><i></i>Confused</span><span class="mood-lost"><i></i>Lost</span><span style="--c:#5f6368"><i style="border-radius:1px"></i>Friction</span><span><i class="swatch-idle"></i>AFK &gt; 1 min</span><span><i class="swatch-away"></i>Away (tab hidden or page left)</span><span>↻ Reload · ⇥ Left · ↩ Came back</span>
             </div>
           </div>
           <aside class="replay-side" aria-label="Replay timeline events">

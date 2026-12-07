@@ -78,7 +78,8 @@ These additive fields and event kinds use the existing version 1 envelope. Recei
 | Event or field | Wire fields and constraints |
 | --- | --- |
 | `business` | `name`, `properties`. The client and receiver validate the same registry. Up to 16 enum, boolean or bounded numeric properties. Numeric units are declared in the registry. |
-| `lifecycle` | `state` is `visible`, `hidden` or `restored`. |
+| `lifecycle` | `state` is `visible`, `hidden`, `restored` or `leave` (pagehide). `visible` and `restored` may carry integer `awayMs`, the time since the page was hidden or left. |
+| `page_view.navigation` | Optional on the first view of a document: `navigate`, `reload`, `back_forward` or `prerender`. |
 | `viewport_change` | `width`, `height` in CSS pixels and `orientation` as `portrait` or `landscape`. |
 | `focus` | Required annotated target. `input` is `keyboard`, `pointer` or `unknown`. |
 | `component` | Required annotated target and `state` of `open` or `closed`. |
@@ -91,6 +92,22 @@ These additive fields and event kinds use the existing version 1 envelope. Recei
 | `pointer.sampleRate` | Optional inclusion probability greater than zero and at most one. Consumers may weight samples by `1 / sampleRate`. |
 
 For protected project APIs, see the [backend guide](../docs/backend.md).
+
+## Derived signal events
+
+Additive kinds in the version 1 envelope (see [derived signals](../docs/sdk-reference.md#derived-signals) for when the SDK sends them). Point events carry the usual `x`, `y`, `width`, `height`, `pointer` and optional `section`.
+
+| Event | Fields |
+| --- | --- |
+| `idle` | Integer `durationMs`: time without input while the page was visible. |
+| `dead_click`, `error_click` | Point fields and the clicked target, if resolved. |
+| `click_intent` | Required `btn` or `a` target, `probability` in [0, 1] (the SDK reports from 0.5), `clicked` boolean, integer `leadMs` (0 when not clicked). |
+| `form_field` | Required `form` target, `field` label, integer `durationMs` and `corrections`, `invalid` and `filled` booleans. |
+| `form_abandon.field` | Optional: the last edited field. |
+| `rage_tap` | Point fields with `pointer: "touch"` and integer `taps` (3 or more). |
+| `tap_miss` | Point fields with `pointer: "touch"`, the nearby `btn` or `a` as `control`, and integer `distance` in CSS pixels. |
+| `zoom` | `scale`, the visual viewport scale after the pinch, greater than 0 and at most 20. |
+| `help` | `state` of `shown`, `accepted` or `dismissed`, and `trigger`: a mood (`frustrated`, `confused`, `lost`) or a fast signal (`shake`, `orbit`, `rage`, `disabled`). Optional target. |
 
 ## Keyboard, touch and delivery metadata
 

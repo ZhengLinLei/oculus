@@ -65,10 +65,15 @@ export type Gesture =
   | { kind: 'drag'; distance: number; pathLength: number; reversals: number }
   | { kind: 'rotate'; degrees: number };
 
-type DurationKind = 'page_visible' | 'section_visible' | 'hover' | 'pointer_pause' | 'hover_without_click';
+/** `idle`: no input for at least the idle threshold (default 60 s) while the page was visible; reported when it ends. */
+type DurationKind = 'page_visible' | 'section_visible' | 'hover' | 'pointer_pause' | 'hover_without_click' | 'idle';
+
+/** How the document was reached, from the Navigation Timing API. Only on the first page view of a document. */
+export const navigationTypes = ['navigate', 'reload', 'back_forward', 'prerender'] as const;
+export type NavigationType = typeof navigationTypes[number];
 
 type Signal =
-  | { kind: 'page_view'; viewport?: { width: number; height: number } }
+  | { kind: 'page_view'; viewport?: { width: number; height: number }; navigation?: NavigationType }
   | ({ kind: 'pointer'; speed: number } & Point)
   | ({ kind: 'pointer_down' | 'pointer_up' | 'pointer_cancel' } & Point)
   | ({ kind: 'click'; activation?: 'pointer' | 'other'; keyboard?: true; interactive?: boolean; control?: Target } & Point)
@@ -76,7 +81,8 @@ type Signal =
   | { kind: 'pointer_pause_outcome'; clicked: boolean }
   | { kind: 'rapid_reversal'; reversals: number }
   | { kind: 'scroll'; depth: number }
-  | { kind: 'lifecycle'; state: 'visible' | 'hidden' | 'restored' }
+  /** `leave`: the document is being unloaded or put in the back/forward cache. `awayMs` on return: time hidden or away. */
+  | { kind: 'lifecycle'; state: 'visible' | 'hidden' | 'restored' | 'leave'; awayMs?: number }
   | { kind: 'viewport_change'; width: number; height: number; orientation: 'portrait' | 'landscape' }
   | { kind: 'business'; name: string; properties: Record<string, PropertyValue> }
   | { kind: 'component'; state: 'open' | 'closed' }
@@ -97,7 +103,25 @@ type Signal =
   | { kind: 'gesture'; gesture: Gesture; durationMs: number }
   | { kind: 'mood'; mood: ReportedMood; score: number; trigger?: FastKind }
   | { kind: 'mood_end'; mood: ReportedMood; durationMs: number }
-  | { kind: 'form_start' | 'form_submit' | 'form_abandon' }
+  | { kind: 'form_start' | 'form_submit' }
+  /** `field`: the last field the visitor edited before leaving. */
+  | { kind: 'form_abandon'; field?: string }
+  /** One visit to a form field, reported on blur. Values are never read; `filled` says only whether it is empty. */
+  | { kind: 'form_field'; field: string; durationMs: number; corrections: number; invalid: boolean; filled: boolean }
+  /** A predicted click: the SDK expected a click on the target with `probability`; `clicked` says whether it came. */
+  | { kind: 'click_intent'; probability: number; clicked: boolean; leadMs: number }
+  /** A click on something that looks clickable with no visible effect within a second. */
+  | ({ kind: 'dead_click' } & Point)
+  /** A click followed by a frontend error within a second. */
+  | ({ kind: 'error_click' } & Point)
+  /** Three or more taps in quick succession on the same spot. */
+  | ({ kind: 'rage_tap'; taps: number } & Point)
+  /** A tap that missed a nearby control by `distance` pixels. */
+  | ({ kind: 'tap_miss'; control: Target; distance: number } & Point)
+  /** Browser pinch-zoom settled at `scale` (visual viewport). */
+  | { kind: 'zoom'; scale: number }
+  /** The help component offered help, and what the visitor did with it. */
+  | { kind: 'help'; state: 'shown' | 'accepted' | 'dismissed'; trigger: ReportedMood | FastKind }
   | { kind: 'copy' | 'paste' | 'open' | 'account_created' };
 
 export type OculusEvent = Signal & {

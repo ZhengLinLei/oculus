@@ -39,24 +39,27 @@ const coreFromModule = {
   name: 'debug-core-from-module',
   setup(build) {
     build.onResolve({ filter: /^\.\.\/index\.js$/ }, args =>
-      /src[\\/]debug[\\/]/.test(args.importer) ? { path: './oculus.mjs', external: true } : undefined);
+      /src[\\/](?:debug|help)[\\/]/.test(args.importer) ? { path: './oculus.mjs', external: true } : undefined);
   }
 };
 const coreFromGlobal = {
   name: 'debug-core-from-global',
   setup(build) {
     build.onResolve({ filter: /^\.\.\/index\.js$/ }, args =>
-      /src[\\/]debug[\\/]/.test(args.importer) ? { path: 'oculus-global', namespace: 'oculus-global' } : undefined);
+      /src[\\/](?:debug|help)[\\/]/.test(args.importer) ? { path: 'oculus-global', namespace: 'oculus-global' } : undefined);
     build.onLoad({ filter: /.*/, namespace: 'oculus-global' }, () => ({
       contents: `const SDK = globalThis.OculusSDK;
-if (!SDK) throw new Error('oculus-debug.js needs oculus.js: load it first');
-export const { Oculus, createMoodReader, inspectAnnotations, inspectAutoTargets } = SDK;`,
+if (!SDK) throw new Error('This Oculus addon needs oculus.js: load oculus.js first');
+export const { Oculus, createMoodReader, inspectAnnotations, inspectAutoTargets, clickProbabilities, kinematics, predictPoint, predictionTracker, MOOD_ALERT } = SDK;`,
       loader: 'js'
     }));
   }
 };
 const debugModule = await text({ entryPoints: ['src/debug/index.ts'], format: 'esm', plugins: [coreFromModule] });
 const debugClassic = await text({ entryPoints: ['src/debug/browser.ts'], format: 'iife', globalName: 'OculusDebug', minify: true, plugins: [coreFromGlobal] });
+// Help component: same two shapes as the debug addon.
+const helpModule = await text({ entryPoints: ['src/help/index.ts'], format: 'esm', plugins: [coreFromModule] });
+const helpClassic = await text({ entryPoints: ['src/help/index.ts'], format: 'iife', globalName: 'OculusHelp', minify: true, plugins: [coreFromGlobal] });
 
 await rm(new URL('../dist/', import.meta.url), { recursive: true, force: true });
 await mkdir(new URL('../dist/', import.meta.url));
@@ -72,3 +75,5 @@ await writeFile(new URL('../dist/react.mjs', import.meta.url), react);
 await writeFile(new URL('../dist/angular.mjs', import.meta.url), angular);
 await writeFile(new URL('../dist/debug.mjs', import.meta.url), debugModule);
 await writeFile(new URL('../dist/oculus-debug.js', import.meta.url), debugClassic);
+await writeFile(new URL('../dist/help.mjs', import.meta.url), helpModule);
+await writeFile(new URL('../dist/oculus-help.js', import.meta.url), helpClassic);

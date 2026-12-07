@@ -8,7 +8,10 @@ const oculus = new Oculus('/api', {
   // Unannotated controls get derived IDs (marked source: 'auto'); annotations still win.
   autoCapture: true,
   // Masked DOM replay: text is starred except inside oculus-replay-unmask; form values are always masked.
-  domReplay: true
+  domReplay: true,
+  // Predict clicks from cursor motion and report whether each prediction came true.
+  clickIntent: true
+  // On by default: idle (AFK after 60 s), dead and error clicks, rage and missed taps, pinch-zoom, form fields.
 });
 const relatedPage = location.pathname === '/demo/return';
 const pageLabel = relatedPage ? 'related-page' : 'field-notes';
@@ -32,6 +35,7 @@ function setHeadline(lines) {
 }
 
 let recording = false;
+let help;
 let moodAllowed = false;
 let cursor = null;
 
@@ -67,6 +71,7 @@ function applyConsent(choices) {
   recording = analytics;
   oculus.consent({ mood });
   setMoodReader(mood);
+  setHelp(mood);
   renderRecording();
 }
 
@@ -342,8 +347,29 @@ window.addEventListener('pageshow', event => {
   if (latest) applyConsent(latest);
 });
 
+// ── Help component (dist/oculus-help.js): contextual tips when the visitor seems stuck. Needs mood consent. ──
+function setHelp(on) {
+  // An optional addon that failed to load must not stop the store (or the consent flow) from working.
+  if (!window.OculusHelp) return;
+  if (on && !help) {
+    help = window.OculusHelp.attachHelp({
+      oculus,
+      tips: {
+        'btn/pay': 'Pay unlocks after you tick “I accept the terms” just above the button.',
+        'form/signup': 'Use any email address: accounts in this demo stay on your computer.',
+        'tag/gesture-pad': 'Draw with your finger or mouse inside the dotted area. Pinch and swipe work too.'
+      },
+      action: { label: 'Contact support', run: () => $('support-form').scrollIntoView({ block: 'center', behavior: 'smooth' }) }
+    });
+  } else if (!on && help) {
+    help.destroy();
+    help = undefined;
+  }
+}
+
 // ── Oculus debug addon (dist/oculus-debug.js): panel, payload log and debug view, isolated in a shadow root ──
-window.OculusDebug.attachDebug({
+if (!window.OculusDebug) console.warn('Oculus debug addon not loaded: /dist/oculus-debug.js');
+else window.OculusDebug.attachDebug({
   oculus,
   info: () => {
     const stored = readConsent();

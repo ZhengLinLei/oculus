@@ -1,4 +1,4 @@
-// Cursor kinematics and click-intent prediction for the debug view. Pure and DOM-free, so it runs in
+// Cursor kinematics and click-intent prediction, used by the `clickIntent` signal and the debug view. Pure and DOM-free, so it runs in
 // Node tests. A transparent heuristic, not a trained model: each candidate's score is a weighted sum of
 // named factors, so the overlay can show why it predicts what it predicts.
 

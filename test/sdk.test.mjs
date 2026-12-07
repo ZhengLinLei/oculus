@@ -18,6 +18,7 @@ function storage() {
 function browser(t, fail = false) {
   const handler = demoHandler();
   const batches = [];
+  const keepalive = [];
   const document = Object.assign(new EventTarget(), { hidden: false });
   const timers = new Map();
   let nextTimer = 0;
@@ -58,6 +59,7 @@ function browser(t, fail = false) {
       const method = options.method ?? 'GET';
       if (method === 'POST') {
         batches.push(JSON.parse(options.body));
+        keepalive.push(Boolean(options.keepalive));
         if (fail) {
           fail = false;
           return new Response(null, { status: 503 });
@@ -83,6 +85,7 @@ function browser(t, fail = false) {
   const button = new BrowserElement();
   return {
     batches,
+    keepalive,
     BrowserElement,
     fire(type, details = {}, target = button) {
       const event = new Event(type);
@@ -354,5 +357,20 @@ test('reset forgets the visitor and the next start uses new identifiers', async 
   assert.equal(await sdk.flush(), true);
   assert.notEqual(batches[0].visitorId, batches[1].visitorId);
   assert.notEqual(batches[0].sessionId, batches[1].sessionId);
+  sdk.stop();
+});
+
+test('leaving the page reports it and sends with keepalive even while the page is still visible', async t => {
+  const { batches, keepalive } = browser(t);
+  const sdk = new Oculus('/api', { lifecycle: true });
+  sdk.start('home');
+  assert.equal(await sdk.flush(), true);
+  assert.ok(keepalive.every(value => !value), 'visible pages send without keepalive');
+  const sent = batches.length;
+  window.dispatchEvent(new Event('pagehide'));
+  assert.equal(await sdk.flush(), true);
+  const after = batches.slice(sent).flatMap(batch => batch.events);
+  assert.ok(after.some(event => event.kind === 'lifecycle' && event.state === 'leave'));
+  assert.ok(keepalive.slice(sent).every(Boolean), 'requests made while leaving use keepalive');
   sdk.stop();
 });

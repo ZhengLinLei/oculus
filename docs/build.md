@@ -4,17 +4,19 @@
 
 | Output | Size (gzip) | Use it for |
 | --- | --- | --- |
-| `dist/oculus.min.js` | ~80 KB (~27 KB) | **Production script tag.** Minified classic script. |
-| `dist/oculus.js` | ~148 KB (~37 KB) | The same classic script, readable, for development and debugging. Also what `require('oculus')` loads. |
-| `dist/oculus.mjs` | ~138 KB (~36 KB) | ES module: `import` in bundlers (Vite, webpack, Next.js, Angular CLI) and `<script type="module">`. Tree-shakable. |
+| `dist/oculus.min.js` | ~97 KB (~32 KB) | **Production script tag.** Minified classic script. |
+| `dist/oculus.js` | ~178 KB (~44 KB) | The same classic script, readable, for development and debugging. Also what `require('oculus')` loads. |
+| `dist/oculus.mjs` | ~166 KB (~43 KB) | ES module: `import` in bundlers (Vite, webpack, Next.js, Angular CLI) and `<script type="module">`. Tree-shakable. |
 | `dist/react.mjs` | ~2 KB (<1 KB) | React bindings (`oculus/react`). Imports the core from `./oculus.mjs`, so it adds no second copy. |
 | `dist/angular.mjs` | ~4 KB (~1 KB) | Angular bindings (`oculus/angular`). Same approach: no second copy of the core. |
-| `dist/oculus-debug.js` | ~27 KB (~11 KB) | [Debug addon](debug.md) as a classic script. Load after `oculus.js`; defines `window.OculusDebug`. Development and staging only. |
-| `dist/debug.mjs` | ~40 KB (~12 KB) | Debug addon as an ES module (`oculus/debug`). Imports the core from `./oculus.mjs`. |
+| `dist/oculus-debug.js` | ~25 KB (~10 KB) | [Debug addon](debug.md) as a classic script. Load after `oculus.js`; defines `window.OculusDebug`. Development and staging only. |
+| `dist/debug.mjs` | ~35 KB (~11 KB) | Debug addon as an ES module (`oculus/debug`). Imports the core from `./oculus.mjs`. |
+| `dist/oculus-help.js` | ~6 KB (~3 KB) | [Help component](help.md) as a classic script. Load after `oculus.js`; defines `window.OculusHelp`. |
+| `dist/help.mjs` | ~8 KB (~3 KB) | Help component as an ES module (`oculus/help`). Imports the core from `./oculus.mjs`. |
 | `dist/src/*.d.ts`, `dist/contracts/*.d.ts` | | Type declarations. Not loaded at runtime. |
 | `dist/package.json` | | Marks `dist/` as CommonJS so `require` of the classic script works. |
 
-Each script is self-contained: no dependencies and no extra chunks. `react`, `@angular/core` and `@angular/router` are optional peer dependencies, used only by `oculus/react` and `oculus/angular`. The debug addon is a separate file, so production pages never load it unless you add it.
+Each script is self-contained: no dependencies and no extra chunks. `react`, `@angular/core` and `@angular/router` are optional peer dependencies, used only by `oculus/react` and `oculus/angular`. The debug and help addons are separate files, so pages load them only when you add them.
 
 ## Script tag (the usual case)
 
@@ -46,9 +48,11 @@ The classic scripts define `window.Oculus` (the constructor) and `window.OculusS
 | `import … from 'oculus/angular'` | `dist/angular.mjs` (see [Angular](angular.md)) |
 | `import … from 'oculus/debug'` | `dist/debug.mjs` (see [Debug addon](debug.md)) |
 | `oculus/debug/browser` | `dist/oculus-debug.js`, the classic debug script. |
+| `import … from 'oculus/help'` | `dist/help.mjs` (see [Help component](help.md)) |
+| `oculus/help/browser` | `dist/oculus-help.js`, the classic help script. |
 | `oculus/browser`, `oculus/browser.min` | The classic script files, for tools that copy them into a public folder. |
 
-Exports: `Oculus`, `MoodEngine`, `createMoodReader`, `defaultMoodClassifier`, `MOOD_ALERT`, `MOOD_REACTION_START`, `annotate`, `inspectAnnotations`, `componentAttributes`, `confirmedAction`, `bindRoutes`, `bindReactRouter`, `bindVueRouter`, `bindFrameSession`, `requestFrameSession`, plus the [contract](../contracts/README.md) constants and validators.
+Exports: `Oculus`, `MoodEngine`, `createMoodReader`, `defaultMoodClassifier`, `MOOD_ALERT`, `MOOD_REACTION_START`, `annotate`, `inspectAnnotations`, `componentAttributes`, `confirmedAction`, `bindRoutes`, `bindReactRouter`, `bindVueRouter`, `bindFrameSession`, `requestFrameSession`, the click predictor (`kinematics`, `predictPoint`, `clickProbabilities`, `predictionTracker`), plus the [contract](../contracts/README.md) constants and validators.
 
 The reference backend (`server/`) and the shared report maths (`analytics/`) are plain ES modules that run from source and are not part of `dist/`.
 

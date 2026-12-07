@@ -1,8 +1,10 @@
 import { friction, funnels, gestureCounts, sectionMaps } from './analytics.js';
+import { renderSectionHeatmaps } from '/heatmaps.js';
 
 const $ = id => document.getElementById(id);
 const gridSize = 12;
 let current = [];
+let reference = [];
 const overlays = new Map();
 
 function table(bodyId, rows, columns, empty, numericFrom = columns - 1) {
@@ -35,7 +37,15 @@ const heat = value => {
   return 'rgb(' + a.map((channel, i) => Math.round(channel + (b[i] - channel) * mix)).join(',') + ')';
 };
 
-function maps() {
+/** Section maps on the recorded page when it has a render; the square grid below otherwise. */
+async function maps() {
+  const rendered = await renderSectionHeatmaps(current, reference);
+  $('map-overlay-field').hidden = rendered !== false;
+  if (rendered !== false) return;
+  squareMaps();
+}
+
+function squareMaps() {
   const selection = $('map-section').value;
   const display = $('section-maps');
   display.replaceChildren();
@@ -128,9 +138,10 @@ function funnelBars(rows) {
   }));
 }
 
-export function renderInsights(events, reference) {
+export function renderInsights(events, loaded) {
   current = events;
-  const { rows } = funnels(events, reference);
+  reference = loaded;
+  const { rows } = funnels(events, loaded);
   table('funnel-rows', rows.map(row => [
     row.device, row.visit, row.sessions,
     ...row.stages.map((count, index) => {
@@ -147,7 +158,7 @@ export function renderInsights(events, reference) {
   const currentSection = menu.value;
   const sections = new Map();
   for (const event of events) {
-    if (!event.section || !['pointer', 'click', 'pointer_down'].includes(event.kind)) continue;
+    if (!event.section || !['pointer', 'click', 'pointer_down', 'dead_click', 'error_click', 'rage_tap', 'tap_miss'].includes(event.kind)) continue;
     const key = JSON.stringify([event.page, event.section.id]);
     sections.set(key, event.page + ' / ' + event.section.id);
   }
@@ -161,6 +172,7 @@ $('map-section').onchange = maps;
 $('map-metric').onchange = maps;
 $('map-min').onchange = maps;
 $('map-scale').onchange = maps;
+$('map-display').onchange = maps;
 
 $('map-overlay').onchange = async event => {
   const section = $('map-section').value;

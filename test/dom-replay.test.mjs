@@ -3,7 +3,7 @@ import { setMaxListeners } from 'node:events';
 import test from 'node:test';
 import { Oculus } from 'oculus';
 import { MAX_DOM_PARTS, validBatch, validDomMutation, validDomNode, validEvent } from 'oculus/contracts';
-import { applyDomMutation, buildDomSnapshot, prepareDomReplay, replayPolicy } from '../demo/public/page-replay.js';
+import { applyDomMutation, buildDomSnapshot, domPlayer, prepareDomReplay, replayPolicy } from '../demo/public/page-replay.js';
 import { Document, Element, Text, h, installDom } from './fixtures/fake-dom.mjs';
 
 function storage() {
@@ -216,4 +216,36 @@ test('a mutation burst over the budget pauses recording and resumes with a fresh
   const snapshots = new Set(recorded.filter(event => event.kind === 'dom_snapshot').map(event => event.snapshot));
   assert.equal(snapshots.size, 2);
   sdk.stop();
+});
+
+test('the player keeps the rebuilt page across identical reloads, even with the playhead before the snapshot', () => {
+  const doc = new Document();
+  doc.createElement = tag => new Element(tag);
+  doc.createElementNS = (ns, tag) => new Element(tag);
+  doc.createTextNode = data => new Text(data);
+  const listeners = {};
+  const frame = {
+    contentDocument: doc, contentWindow: { scrollTo() {} },
+    setAttribute() {}, addEventListener: (type, listener) => { listeners[type] = listener; }
+  };
+  const replay = () => ({
+    snapshots: [{ id: 'snap', time: 1005, viewport: { width: 800, height: 600 }, styles: [], nodes: [
+      { id: 1, parent: 0, tag: 'body' }, { id: 2, parent: 1, tag: 'p' }, { id: 3, parent: 2, text: 'Hello' }
+    ] }],
+    mutations: []
+  });
+  const player = domPlayer(frame);
+  player.render(replay(), 1000);
+  listeners.load();
+  // The fake DOM has no replaceChildren, so every rebuild adds another paragraph: count them.
+  const built = () => doc.body.querySelectorAll('p').length;
+  assert.equal(built(), 1);
+  // The dashboard reloads events every few seconds: new objects, same snapshot, same playhead.
+  player.render(replay(), 1000);
+  player.render(replay(), 1000);
+  assert.equal(built(), 1);
+  // Seeking backwards still rebuilds.
+  player.render(replay(), 2000);
+  player.render(replay(), 1500);
+  assert.equal(built(), 2);
 });

@@ -2,7 +2,7 @@ import { telemetryLabel, validBusinessEvent } from './business.js';
 import type { BusinessRegistry } from './business.js';
 import {
   MAX_BATCH, MAX_DOM_ATTRIBUTES, MAX_DOM_ATTRIBUTE_LENGTH, MAX_DOM_MUTATIONS, MAX_DOM_NODES, MAX_DOM_PARTS, MAX_DOM_TEXT,
-  MAX_DOM_VALUE_LENGTH, MAX_REPLAY_BLOCKS, VERSION, fastKinds, moodNames, targetKinds
+  MAX_DOM_VALUE_LENGTH, MAX_REPLAY_BLOCKS, VERSION, fastKinds, moodNames, navigationTypes, targetKinds
 } from './index.js';
 import type { EventBatch } from './index.js';
 
@@ -207,6 +207,14 @@ function validPointEvent(event: Fields): boolean {
     fields.push('speed');
     if (!count(event.speed)) return false;
   }
+  if (event.kind === 'rage_tap') {
+    fields.push('taps');
+    if (!count(event.taps) || event.taps < 3 || event.pointer !== 'touch') return false;
+  }
+  if (event.kind === 'tap_miss') {
+    fields.push('control', 'distance');
+    if (!isTarget(event.control, ['a', 'btn']) || !count(event.distance) || event.pointer !== 'touch') return false;
+  }
   return only(event, fields) && Number.isSafeInteger(event.x) && Number.isSafeInteger(event.y) &&
     count(event.width) && count(event.height) && oneOf(['mouse', 'pen', 'touch', 'unknown'], event.pointer);
 }
@@ -229,7 +237,12 @@ export function validEvent(value: unknown, registry: BusinessRegistry = {}): boo
     case 'pointer_up':
     case 'pointer_cancel':
     case 'click':
+    case 'dead_click':
+    case 'error_click':
+    case 'rage_tap':
+    case 'tap_miss':
       return validPointEvent(event);
+    case 'idle':
     case 'page_visible':
     case 'section_visible':
     case 'hover':
@@ -244,11 +257,13 @@ export function validEvent(value: unknown, registry: BusinessRegistry = {}): boo
       return has('depth') && ratio(event.depth);
     case 'page_view': {
       const { viewport } = event;
-      return has('viewport') && (viewport === undefined ||
+      return has('viewport', 'navigation') && (event.navigation === undefined || oneOf(navigationTypes, event.navigation)) &&
+        (viewport === undefined ||
         isRecord(viewport) && only(viewport, ['width', 'height']) && count(viewport.width) && count(viewport.height));
     }
     case 'lifecycle':
-      return has('state') && oneOf(['visible', 'hidden', 'restored'], event.state);
+      return has('state', 'awayMs') && oneOf(['visible', 'hidden', 'restored', 'leave'], event.state) &&
+        (event.awayMs === undefined || oneOf(['visible', 'restored'], event.state) && count(event.awayMs));
     case 'viewport_change':
       return has('width', 'height', 'orientation') && count(event.width) && count(event.height) &&
         oneOf(['portrait', 'landscape'], event.orientation);
@@ -289,8 +304,20 @@ export function validEvent(value: unknown, registry: BusinessRegistry = {}): boo
       return has('mood', 'durationMs') && oneOf(moodNames, event.mood) && count(event.durationMs);
     case 'form_start':
     case 'form_submit':
-    case 'form_abandon':
       return has() && target?.kind === 'form';
+    case 'form_abandon':
+      return has('field') && target?.kind === 'form' && (event.field === undefined || isLabel(event.field));
+    case 'form_field':
+      return has('field', 'durationMs', 'corrections', 'invalid', 'filled') && target?.kind === 'form' && isLabel(event.field) &&
+        count(event.durationMs) && count(event.corrections) && typeof event.invalid === 'boolean' && typeof event.filled === 'boolean';
+    case 'click_intent':
+      return has('probability', 'clicked', 'leadMs') && oneOf(['a', 'btn'], target?.kind) && ratio(event.probability) &&
+        typeof event.clicked === 'boolean' && count(event.leadMs);
+    case 'zoom':
+      return has('scale') && Number.isFinite(event.scale) && event.scale > 0 && event.scale <= 20;
+    case 'help':
+      return has('state', 'trigger') && oneOf(['shown', 'accepted', 'dismissed'], event.state) &&
+        (oneOf(moodNames, event.trigger) || oneOf(fastKinds, event.trigger));
     case 'copy':
     case 'paste':
     case 'open':

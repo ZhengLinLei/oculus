@@ -7,8 +7,6 @@ import type { MoodReader, MoodReading } from '../index.js';
 import { css } from './styles.js';
 import { createDebugView } from './view.js';
 
-export { clickProbabilities, kinematics, predictPoint, predictionTracker } from './intent.js';
-export type { Candidate, ClickPrediction, Factors, Motion, RankedTarget, Rect, Sample } from './intent.js';
 
 export interface DebugOptions {
   /** The tracker to inspect. Default: the most recently created one, looked up on every refresh. */

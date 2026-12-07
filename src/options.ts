@@ -26,6 +26,16 @@ export interface OculusOptions {
   domReplay?: boolean | DomReplayOptions;
   performance?: boolean;
   errors?: boolean;
+  /** Report `idle` after this long without input while the page is visible. Default 60 000 ms; false turns it off. */
+  idleMs?: number | false;
+  /** Report `dead_click` (no visible effect within a second) and `error_click` (a frontend error follows). Default true. */
+  clickOutcomes?: boolean;
+  /** Off by default. Predict clicks from cursor motion and report each prediction with whether the click came (`click_intent`). */
+  clickIntent?: boolean;
+  /** Report `rage_tap`, `tap_miss` (a tap just outside a control) and pinch `zoom`. Default true. */
+  touchSignals?: boolean;
+  /** Report one `form_field` event per visit to a field of an annotated form. Default true. */
+  formFields?: boolean;
   /**
    * Recognize behavioural states (frustrated, confused, lost) and report when they start and end.
    * Off by default. Capture also requires `consent({ mood: true })` after the visitor agrees.

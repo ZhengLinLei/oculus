@@ -1,10 +1,8 @@
 // The debug view: a canvas overlay and HUD that show what Oculus "sees" in real time. Cursor trail and
 // velocity, predicted position and stopping point, click probability for nearby controls, the live mood
 // reading and technical data. Everything runs locally; nothing here is sent anywhere.
-import { inspectAutoTargets } from '../index.js';
-import type { MoodReading } from '../index.js';
-import { clickProbabilities, kinematics, predictPoint, predictionTracker } from './intent.js';
-import type { ClickPrediction, Motion } from './intent.js';
+import { clickProbabilities, inspectAutoTargets, kinematics, predictPoint, predictionTracker } from '../index.js';
+import type { ClickPrediction, Motion, MoodReading } from '../index.js';
 
 const INTERACTIVE = 'a[href], button, input:not([type=hidden]), select, textarea, summary, label[for], [role=button], ' +
   '[role=link], [role=tab], [role=checkbox], [tabindex]:not([tabindex="-1"])';

@@ -22,6 +22,10 @@
       "types": "./dist/src/debug/index.d.ts",
       "import": "./dist/debug.mjs"
     },
+    "./help": {
+      "types": "./dist/src/help/index.d.ts",
+      "import": "./dist/help.mjs"
+    },
     "./contracts": {
       "types": "./dist/contracts/index.d.ts",
       "import": "./dist/oculus.mjs",
@@ -29,7 +33,8 @@
     },
     "./browser": "./dist/oculus.js",
     "./browser.min": "./dist/oculus.min.js",
-    "./debug/browser": "./dist/oculus-debug.js"
+    "./debug/browser": "./dist/oculus-debug.js",
+    "./help/browser": "./dist/oculus-help.js"
   },
   "types": "./dist/src/index.d.ts",
   "unpkg": "./dist/oculus.min.js",

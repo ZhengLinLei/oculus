@@ -16,7 +16,8 @@
 | [React](react.md) | `OculusProvider`, `useOculus` and `useMood` from `oculus/react`. |
 | [Angular](angular.md) | `provideOculus`, `provideOculusRouter`, `injectOculus` and `injectMood` from `oculus/angular`. |
 | [Debug addon](debug.md) | `oculus/debug`: a panel (live state, annotation checker, outgoing payloads) and the debug view overlay (mood, cursor and click prediction), isolated in a shadow root. |
-| [Build and packaging](build.md) | What `npm run build` produces (classic script, minified script, ES module, React and Angular bindings, debug addon), how to load each, and the typecheck, test and CI commands. |
+| [Help component](help.md) | `oculus/help`: a ready-to-use callout that offers a contextual tip when a visitor seems stuck, and reports what they did with it. |
+| [Build and packaging](build.md) | What `npm run build` produces (classic script, minified script, ES module, React and Angular bindings, debug and help addons), how to load each, and the typecheck, test and CI commands. |
 | [Verification](verification.md) | Run automated checks and the desktop and mobile browser matrix. |
 | [Feature inventory](feature-inventory.md) | Track the requested capabilities and their current status. |
 

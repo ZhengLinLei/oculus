@@ -11,7 +11,7 @@ const dist = new URL('../dist/', import.meta.url);
 test('dist has the classic script, its minified copy, an ES module, the bindings and the debug addon', async () => {
   const files = await readdir(dist, { recursive: true });
   assert.deepEqual(files.filter(file => /\.(?:mjs|cjs|js)$/.test(file)).sort(),
-    ['angular.mjs', 'debug.mjs', 'oculus-debug.js', 'oculus.js', 'oculus.min.js', 'oculus.mjs', 'react.mjs']);
+    ['angular.mjs', 'debug.mjs', 'help.mjs', 'oculus-debug.js', 'oculus-help.js', 'oculus.js', 'oculus.min.js', 'oculus.mjs', 'react.mjs']);
 });
 
 test('the classic debug addon reads window.OculusSDK and defines window.OculusDebug', async () => {
@@ -21,7 +21,7 @@ test('the classic debug addon reads window.OculusSDK and defines window.OculusDe
   runInNewContext(await readFile(new URL('oculus.js', dist), 'utf8'), context);
   runInNewContext(addon, context);
   assert.equal(typeof context.OculusDebug.attachDebug, 'function');
-  assert.equal(typeof context.OculusDebug.clickProbabilities, 'function');
+  assert.equal(typeof context.OculusDebug.attachedDebug, 'function');
 });
 
 test('the debug ES module shares the core module', async () => {
@@ -29,6 +29,16 @@ test('the debug ES module shares the core module', async () => {
   assert.deepEqual([...new Set([...source.matchAll(/from\s*["']([^"']+)["']/g)].map(match => match[1]))], ['./oculus.mjs']);
   const debug = await import('oculus/debug');
   assert.equal(typeof debug.attachDebug, 'function');
+});
+
+test('the help component ships as an ES module sharing the core and as a classic script', async () => {
+  const source = await readFile(new URL('help.mjs', dist), 'utf8');
+  assert.deepEqual([...new Set([...source.matchAll(/from\s*["']([^"']+)["']/g)].map(match => match[1]))], ['./oculus.mjs']);
+  assert.equal(typeof (await import('oculus/help')).attachHelp, 'function');
+  const context = {};
+  runInNewContext(await readFile(new URL('oculus.js', dist), 'utf8'), context);
+  runInNewContext(await readFile(new URL('oculus-help.js', dist), 'utf8'), context);
+  assert.equal(typeof context.OculusHelp.attachHelp, 'function');
 });
 
 for (const file of ['oculus.js', 'oculus.min.js']) {

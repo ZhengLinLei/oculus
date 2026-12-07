@@ -1,9 +1,10 @@
-import { isLabel, isSamplingRate, targetKinds, validBusinessEvent } from '../contracts/index.js';
-import type { PropertyValue, SectionPosition, SessionHistory, Target } from '../contracts/index.js';
+import { fastKinds, isLabel, isSamplingRate, moodNames, targetKinds, validBusinessEvent } from '../contracts/index.js';
+import type { FastKind as FastKindName, PropertyValue, ReportedMood, SectionPosition, SessionHistory, Target } from '../contracts/index.js';
 import { AutoCapture, routeLabel, watchLocation } from './auto-capture.js';
 import { DomReplayCapture } from './capture/dom-replay.js';
 import { FormCapture } from './capture/forms.js';
 import { HealthCapture } from './capture/health.js';
+import { InsightCapture } from './capture/insight.js';
 import { KeyboardCapture } from './capture/keyboard.js';
 import { MoodCapture } from './capture/mood.js';
 import { PointerCapture } from './capture/pointer.js';
@@ -46,6 +47,16 @@ export interface OculusInspection {
 
 let latestInstance: Oculus | undefined;
 
+const navigationTypes = ['navigate', 'reload', 'back_forward', 'prerender'] as const;
+function navigationType(): typeof navigationTypes[number] | undefined {
+  try {
+    const type = (performance.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined)?.type;
+    return navigationTypes.find(known => known === type);
+  } catch {
+    return undefined;
+  }
+}
+
 export class Oculus {
   /** The most recently created tracker, so script-tag tools can find it without a reference. */
   static latest(): Oculus | undefined {
@@ -65,6 +76,9 @@ export class Oculus {
   private readonly domReplay: DomReplayCapture;
   private readonly viewport: ViewportCapture;
   private readonly health: HealthCapture;
+  private readonly insight: InsightCapture;
+  private navigationReported = false;
+  private hiddenAt?: number;
   private readonly mood?: MoodCapture;
   private readonly actions = new Map<string, { name: string; at: number; target?: Target }>();
   private listeners?: AbortController;
@@ -105,6 +119,7 @@ export class Oculus {
     this.domReplay = new DomReplayCapture(context);
     this.viewport = new ViewportCapture(context);
     this.health = new HealthCapture(context);
+    this.insight = new InsightCapture(context);
     if (settings.mood) this.mood = new MoodCapture(context, settings.mood === true ? {} : settings.mood);
   }
 
@@ -134,18 +149,25 @@ export class Oculus {
     this.domReplay.attach(listen);
     this.viewport.attach(listen);
     this.health.attach(listen);
+    this.insight.attach(listen);
     document.addEventListener('copy', this.clipboard, listen);
     document.addEventListener('paste', this.clipboard, listen);
     document.addEventListener('visibilitychange', this.visibilityChange, listen);
     window.addEventListener('pagehide', () => {
       this.forms.abandon();
       this.mood?.end();
+      this.insight.flush();
+      if (this.settings.lifecycle) this.emit({ kind: 'lifecycle', state: 'leave' });
+      this.hiddenAt ??= Date.now();
+      this.queue.setLeaving(true);
       this.hide();
     }, listen);
     window.addEventListener('pageshow', event => {
+      this.queue.setLeaving(false);
       if (!event.persisted) return this.visibilityChange();
+      const awayMs = this.awayMs();
       this.pageView(this.page);
-      if (this.settings.lifecycle) this.emit({ kind: 'lifecycle', state: 'restored' });
+      if (this.settings.lifecycle) this.emit({ kind: 'lifecycle', state: 'restored', ...awayMs });
     }, listen);
     window.addEventListener('online', () => { void this.flush(); }, listen);
     const auto = this.settings.autoCapture;
@@ -195,6 +217,7 @@ export class Oculus {
     if (!this.listeners) return;
     this.forms.abandon();
     this.mood?.end();
+    this.insight.flush();
     this.visibility.close();
     this.pointer.clear();
     this.visibility.disconnect();
@@ -205,6 +228,16 @@ export class Oculus {
   track(kind: 'account_created' | 'open', target?: Target): void {
     checkTarget(target);
     this.emit({ kind }, target);
+  }
+
+  /** Records what happened to an offer of help, e.g. from `oculus/help`. `trigger` is the mood or fast signal behind it. */
+  trackHelp(state: 'shown' | 'accepted' | 'dismissed', trigger: ReportedMood | FastKindName, target?: Target): void {
+    checkTarget(target);
+    if (!['shown', 'accepted', 'dismissed'].includes(state) ||
+        !(moodNames as readonly string[]).includes(trigger) && !(fastKinds as readonly string[]).includes(trigger)) {
+      throw new TypeError('Invalid help event');
+    }
+    this.emit({ kind: 'help', state, trigger }, target);
   }
 
   trackEvent(name: string, properties: Record<string, PropertyValue> = {}, target?: Target): void {
@@ -274,6 +307,7 @@ export class Oculus {
     this.scroll.stop();
     this.viewport.stop();
     this.health.stop();
+    this.insight.stop();
     this.visibility.discard();
     this.forms.clear();
     this.actions.clear();
@@ -338,7 +372,10 @@ export class Oculus {
     this.scroll.reset();
     this.keyboard.reset();
     const { innerWidth: width, innerHeight: height } = window;
-    this.emit({ kind: 'page_view', viewport: { width, height } });
+    // The first view of a document says how it was reached, so replays can mark reloads and back/forward returns.
+    const navigation = this.navigationReported ? undefined : navigationType();
+    this.navigationReported = true;
+    this.emit({ kind: 'page_view', viewport: { width, height }, ...(navigation ? { navigation } : {}) });
     this.scope.auto?.reset();
     this.replay.beginPage();
     this.domReplay.beginPage();
@@ -365,7 +402,15 @@ export class Oculus {
     if (!this.scope.isExcluded(source)) this.emit({ kind: event.type as 'copy' | 'paste' }, this.scope.resolve(source)?.target);
   };
 
+  /** Time since the page was hidden or left, as an `awayMs` field; empty when it was not. */
+  private awayMs(): { awayMs?: number } {
+    const since = this.hiddenAt;
+    this.hiddenAt = undefined;
+    return since === undefined ? {} : { awayMs: Math.max(0, Date.now() - since) };
+  }
+
   private hide(): void {
+    this.insight.flush();
     this.scroll.flush();
     this.domReplay.flush();
     this.visibility.close();
@@ -375,9 +420,16 @@ export class Oculus {
   }
 
   private visibilityChange = (): void => {
-    if (this.settings.lifecycle) this.emit({ kind: 'lifecycle', state: document.hidden ? 'hidden' : 'visible' });
-    if (document.hidden) this.hide();
-    else this.visibility.open();
+    if (document.hidden) {
+      if (this.settings.lifecycle) this.emit({ kind: 'lifecycle', state: 'hidden' });
+      this.hiddenAt ??= Date.now();
+      this.hide();
+      return;
+    }
+    const awayMs = this.awayMs();
+    if (this.settings.lifecycle) this.emit({ kind: 'lifecycle', state: 'visible', ...awayMs });
+    this.insight.resume();
+    this.visibility.open();
   };
 }
 
@@ -391,4 +443,6 @@ export type { FrameSession } from './frames.js';
 export { MoodEngine, MOOD_ALERT, MOOD_REACTION_START, defaultMoodClassifier } from './mood.js';
 export type { FastKind, MoodClassifier, MoodEngineOptions, MoodName, MoodObservation, MoodReading, MoodTarget } from './mood.js';
 export { createMoodReader } from './mood-reader.js';
+export { clickProbabilities, kinematics, predictPoint, predictionTracker } from './intent.js';
+export type { Candidate, ClickPrediction, Factors, Motion, RankedTarget, Rect, Sample } from './intent.js';
 export type { MoodReader, MoodReaderOptions } from './mood-reader.js';

@@ -32,6 +32,11 @@ const assets = new Map([
   ['/mood.js', ['public/mood.js', 'text/javascript']],
   ['/mood.css', ['public/mood.css', 'text/css']],
   ['/mood-analytics.js', ['../analytics/mood-analytics.js', 'text/javascript']],
+  ['/signals-analytics.js', ['../analytics/signals.js', 'text/javascript']],
+  ['/page-heatmap.js', ['public/page-heatmap.js', 'text/javascript']],
+  ['/heatmaps.js', ['public/heatmaps.js', 'text/javascript']],
+  ['/signals.js', ['public/signals.js', 'text/javascript']],
+  ['/dist/oculus-help.js', ['../dist/oculus-help.js', 'text/javascript']],
   ['/dist/oculus.js', ['../dist/oculus.js', 'text/javascript']],
   ['/dist/oculus-debug.js', ['../dist/oculus-debug.js', 'text/javascript']]
 ]);

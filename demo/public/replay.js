@@ -54,13 +54,17 @@ export function sessionReplay() {
   const noteField = document.getElementById('replay-note');
   const markers = document.getElementById('replay-markers');
   const groups = {
-    Navigation: ['page_view', 'lifecycle', 'viewport_change'],
+    Navigation: ['page_view', 'viewport_change'],
+    Presence: ['lifecycle', 'idle'],
     Scroll: ['replay_scroll', 'scroll'],
     Actions: ['click', 'copy', 'paste'],
     Visibility: ['page_visible', 'section_visible'],
     Gestures: ['gesture', 'pointer_cancel'],
-    Application: ['business', 'component', 'action_result', 'form_start', 'form_submit', 'account_created', 'open'],
-    Friction: ['form_abandon', 'hover_without_click', 'pointer_pause', 'rapid_reversal'],
+    Application: ['business', 'component', 'action_result', 'form_start', 'form_submit', 'account_created', 'open', 'help'],
+    Forms: ['form_field'],
+    Prediction: ['click_intent'],
+    Touch: ['rage_tap', 'tap_miss', 'zoom'],
+    Friction: ['form_abandon', 'hover_without_click', 'pointer_pause', 'rapid_reversal', 'dead_click', 'error_click', 'rage_tap', 'tap_miss'],
     Mood: ['mood']
   };
 
@@ -261,10 +265,64 @@ export function sessionReplay() {
     nextFriction.disabled = !view.events.some(entry => groups.Friction.includes(entry.kind) && entry.time - view.first > elapsed);
   }
 
+  /** A shaded stretch of the timeline: AFK (no input) or away (tab hidden or page left). */
+  function segment(className, from, to, label) {
+    const start = Math.max(0, from);
+    const end = Math.min(duration, to);
+    if (end <= start) return;
+    const element = document.createElement('button');
+    element.type = 'button';
+    element.className = 'segment ' + className;
+    element.style.left = (100 * start / duration) + '%';
+    element.style.width = (100 * (end - start) / duration) + '%';
+    element.title = label;
+    element.setAttribute('aria-label', label);
+    element.onclick = () => { seek(start); renderTracks(); };
+    markers.append(element);
+  }
+
+  /** Flags at the start or end of the view: reloads, back/forward returns, leaving the page and coming back. */
+  function flag(className, at, label) {
+    const element = document.createElement('button');
+    element.type = 'button';
+    element.className = 'flag ' + className;
+    element.style.left = (100 * Math.min(duration, Math.max(0, at)) / duration) + '%';
+    element.title = label;
+    element.setAttribute('aria-label', label);
+    element.textContent = className === 'reload' ? '↻' : className === 'return' ? '↩' : className === 'leave' ? '⇥' : '•';
+    element.onclick = () => { seek(at); renderTracks(); };
+    markers.append(element);
+  }
+
+  function renderPresence(view) {
+    let hiddenAt;
+    for (const entry of view.events) {
+      const at = entry.time - view.first;
+      if (entry.kind === 'idle') segment('idle', at - entry.durationMs, at, actionLabel(entry));
+      if (entry.kind === 'page_view' && (entry.navigation === 'reload' || entry.navigation === 'back_forward')) flag('reload', at, actionLabel(entry));
+      if (entry.kind === 'lifecycle' && (entry.state === 'hidden' || entry.state === 'leave')) {
+        hiddenAt ??= at;
+        if (entry.state === 'leave') flag('leave', at, actionLabel(entry));
+      }
+      if (entry.kind === 'lifecycle' && (entry.state === 'visible' || entry.state === 'restored')) {
+        const from = entry.awayMs !== undefined ? at - entry.awayMs : hiddenAt;
+        // The first `visible` of a page view is the page opening, not a return.
+        if (from !== undefined) {
+          segment('away', from, at, actionLabel(entry));
+          flag('return', at, actionLabel(entry));
+        }
+        hiddenAt = undefined;
+      }
+    }
+    // Left and never came back in this view: shade to the end.
+    if (hiddenAt !== undefined) segment('away', hiddenAt, duration, 'Away until the end of this view');
+  }
+
   function renderMarkers(view) {
     if (!markers) return;
     markers.replaceChildren();
     if (!view || !duration) return;
+    renderPresence(view);
     for (const entry of view.events) {
       const mood = entry.kind === 'mood';
       if (!mood && !groups.Friction.includes(entry.kind)) continue;
