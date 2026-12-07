@@ -8,18 +8,19 @@ These are descriptions of observed behaviour. They are not emotions, and they ar
 
 | State | Typical evidence |
 | --- | --- |
-| `frustrated` | Presses on disabled controls. Rapid repeated presses on one spot or on nothing. Near misses next to a control. Pointer shaking. Deleting and retyping in a field after it was invalid. |
-| `confused` | Circling (orbiting) a spot. Hovering a control for a long time without pressing it. Slowing down and turning back. |
-| `lost` | Returning to the same resting places without pressing. Back-and-forth scrolling. Opening section after section (accordions, disclosures) without completing anything. A long time without progress makes these searching signals count more. A long pause alone, such as reading, is not lost. |
+| `frustrated` | Presses on disabled controls. Rapid repeated presses on one spot or on nothing. Near misses next to a control. Pointer shaking. Deleting and retyping in a field after it was invalid. Clicks with no visible effect (dead clicks), a click followed by a frontend error, rage taps and taps that just missed a control. The same activation key (Enter or Space) on one control again and again. |
+| `confused` | Circling (orbiting) a spot. Hovering a control for a long time without pressing it. Slowing down and turning back. Pinch-zooming in to read. Backing out with Escape. Tabbing forward and back. |
+| `lost` | Returning to the same resting places without pressing. Back-and-forth scrolling. Opening section after section (accordions, disclosures) without completing anything. Coming back by Tab to a control already passed without activating anything. A long time without progress makes these searching signals count more. A long pause alone, such as reading, is not lost. |
 | `away` | A rule, not a score: the tab is hidden, the pointer has left the window, or nothing has moved for 10–20 s. `away` never raises `reaction`. |
 
 The engine evaluates every 250 ms (`stepMs`) over an 8 s sliding window (`windowMs`). Recent observations weigh more than older ones, so evidence fades within seconds once behaviour calms down.
 
 - **Class strengths** (L, C, F) are saturating weighted sums of named features. See `defaultMoodClassifier` in [src/mood.ts](../src/mood.ts).
-- **Fast signals** (`fast`, 0..1, with `fastKind`) react within a few hundred milliseconds: `disabled` (presses on a disabled control within 1.5 s), `rage` (four or more presses on one spot within 1.2 s; a triple-click to select text stays below this), `shake` (direction reversals at speed within 1 s) and `orbit` (consistent winding of at least ¾ turn within 3 s, in a bounded area, without a press). The first three raise `frustrated` and `orbit` raises `confused`.
+- **Fast signals** (`fast`, 0..1, with `fastKind`) react within a few hundred milliseconds: `disabled` (presses on a disabled control within 1.5 s), `rage` (four or more presses on one spot within 1.2 s; a triple-click to select text stays below this), `shake` (direction reversals at speed within 1 s) and `orbit` (consistent winding of at least ¾ turn within 3 s, in a bounded area, without a press). `rage` also covers a rage tap and four or more presses of Enter or Space on one control within 1.2 s, and `error` fires when a click is followed by a frontend error within a second (0.55, more for repeats within 3 s). All but `orbit` raise `frustrated`; `orbit` raises `confused`.
 - **Score.** Each state's score is the larger of its class strength and its fast signals. `score` is the dominant state's score.
 - **Mood.** A state is recognized at 0.5. A different state takes over when it is clearly stronger. Once the score falls below 0.4, the state holds for 1 s before it clears. `away` takes precedence once its rule reaches 0.65.
 - **Reaction** (`reaction`, 0..1) is a smoothed value suitable for a CSS variable. It starts to rise at a score of 0.30 (`MOOD_REACTION_START`) and is full at the 0.65 alert line (`MOOD_ALERT`). It rises within about 0.1 s and holds for about 1 s once calm, then decays over about 3 s. It is 0 while away or hidden, and it only follows the states in `reactTo`.
+- **Input.** Each reading has `input`: the latest kind of input (`pointer`, `touch` or `keyboard`). Keyboard input is focus moved by Tab and the activation and Escape keys; typing does not change it.
 - **Pace baseline.** The engine keeps a slow moving average of the visitor's pointer speed, which `paceRatio` compares against. The reader stores it in `localStorage` under `baselineKey`. Set `baselineKey: null` to keep it in memory only.
 
 ## API
@@ -96,13 +97,17 @@ tracker.consent({ mood: true });  // only after the visitor has agreed to this s
 tracker.consent({ mood: false }); // withdraw: recognition stops at once
 ```
 
-When a reported state (`frustrated`, `confused` or `lost`, limited by `reactTo`) starts, the SDK emits a `mood` event with `mood`, `score` (two decimals), an optional `trigger` (the fast signal) and the annotated Oculus target at that spot, if any. When the state ends, changes, or the page view ends, it emits `mood_end` with the same `mood` and `durationMs`. `away` is never reported. The receiver validates both event kinds. See the [HTTP contract](../contracts/README.md).
+When a reported state (`frustrated`, `confused` or `lost`, limited by `reactTo`) starts, the SDK emits a `mood` event with `mood`, `score` (two decimals), an optional `trigger` (the fast signal) and the annotated Oculus target at that spot, if any. When the state ends, changes, or the page view ends, it emits `mood_end` with the same `mood` and `durationMs`. `away` is never reported. The `mood` event also carries `input`, so reports can tell how much of the traffic the reader actually covers. The receiver validates both event kinds. See the [HTTP contract](../contracts/README.md).
 
-The demo's `analytics/mood-analytics.js` exports `moodSummary(events)`, which returns totals by state and trigger, the top targets, affected sessions and a daily timeline. The reference backend's operations report adds a `frustration_increase` alert when the share of sessions with frustration rises. That alert uses the same minimum audience and alert cooldown as the other alerts.
+### Signals from the rest of the SDK
+
+Inside the tracker, the derived signals of [`clickOutcomes` and `touchSignals`](sdk-reference.md#derived-signals) (`dead_click`, `error_click`, `rage_tap`, `tap_miss`, `zoom`) also feed the mood reader. A standalone reader can take them too: `tracker.onSignal(signal => reader.push({ type: 'signal', signal, time: performance.now() }))`. The [help component](help.md) does this for its own reader.
+
+The demo's `analytics/mood-analytics.js` exports `moodSummary(events)`, which returns totals by state and trigger, the top targets, affected sessions, a daily timeline and `coverage`: for pointer, touch and keyboard, the page views that used that input and the moods recognized there, per 100 views. The reference backend's operations report adds a `frustration_increase` alert when the share of sessions with frustration rises. That alert uses the same minimum audience and alert cooldown as the other alerts.
 
 ## Privacy
 
-- Only positions, timings and element facts are read: tag, `disabled`, `aria-disabled`, `:invalid`/`aria-invalid` and an accessible label (`aria-label`, `aria-labelledby`, an associated `<label>`, `title`, a field's `placeholder` or `name`, or a control's own text). Field values and keystroke contents are never read. For keys, only whether the key deletes is recorded.
+- Only positions, timings and element facts are read: tag, `disabled`, `aria-disabled`, `:invalid`/`aria-invalid` and an accessible label (`aria-label`, `aria-labelledby`, an associated `<label>`, `title`, a field's `placeholder` or `name`, or a control's own text). Field values and keystroke contents are never read. For keys, only the category is recorded: deletes, Tab (and whether Shift was held), Escape, and Enter or Space on a control. Enter and Space while typing in a text field are not counted.
 - The labels and rectangles stay in the browser. Telemetry sends only the state, score, trigger and the integrator's own Oculus annotation.
 - Exclude any subtree with `data-mood-ignore` (configurable with `ignoreSelector`). The SDK's `oculus-exclude` and `excludedIds` also apply to reported targets.
 - Inferring a visitor's state can be regulated processing. For example, emotion recognition is restricted in some workplace and education settings under the EU AI Act. The consent step is separate for that reason. Describe the processing in your privacy notice, keep it optional, and do not use it to profile individuals.
@@ -111,9 +116,9 @@ The demo's `analytics/mood-analytics.js` exports `moodSummary(events)`, which re
 ## Limits
 
 - The weights are hand-tuned and have not been validated against labelled sessions. Treat scores as relative indicators, and compare them across releases or pages rather than reading them as absolutes.
-- Touch input has no hover, so hover-based confusion and pointer-leave rules apply to mouse and pen only.
+- Touch input has no hover, so hover-based confusion and pointer-leave rules apply to mouse and pen only. Rage taps, missed taps and zooms make up part of the difference, but only while the tracker runs with `touchSignals`.
 - Disabled controls often receive no pointer events. The reader hit-tests the press position with `elementFromPoint`, which can fail under overlays.
-- Assistive-technology users and keyboard-only users produce few of these signals. Their absence means nothing.
+- Keyboard users are covered by focus and key signals, which are fewer and weaker than pointer ones. Screen reader browse modes move a virtual cursor without focus or key events reaching the page, so those users still produce almost nothing. Read the coverage table before concluding that any group is fine.
 - `lost` needs several seconds of evidence. `frustrated` and `confused` can be recognized within about 0.5 s from fast signals.
 
 ## Plugging in an external classifier

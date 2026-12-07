@@ -23,6 +23,11 @@ export interface MoodReader {
   start(): void;
   stop(): void;
   read(): MoodReading;
+  /**
+   * Adds an observation the reader cannot see itself, such as a signal the SDK derived (`{ type: 'signal',
+   * signal: 'dead_click', time }`). `time` uses the reader's clock (`performance.now()` by default).
+   */
+  push(observation: MoodObservation): void;
 }
 
 const INTERACTIVE = 'button, a[href], input, select, textarea, summary, label, [role="button"], [role="link"], ' +
@@ -142,6 +147,10 @@ export function createMoodReader(options: MoodReaderOptions = {}): MoodReader {
     push({ type: 'move', time, x: event.clientX, y: event.clientY, target: hovered?.target ?? null });
   };
 
+  let lastTab: { time: number; backward: boolean } | undefined;
+  const TEXT_ENTRY = 'textarea, select, [contenteditable=""], [contenteditable="true"], input:not([type]), ' +
+    'input[type="text"], input[type="search"], input[type="email"], input[type="url"], input[type="tel"], input[type="password"], input[type="number"]';
+
   const press = (event: PointerEvent) => {
     if (!event.isPrimary) return;
     // Disabled controls may not receive pointer events, so hit-test the position instead.
@@ -151,7 +160,7 @@ export function createMoodReader(options: MoodReaderOptions = {}): MoodReader {
     const target = control ? describe(control) : null;
     const time = clock();
     const interactive = !!control && !target!.disabled;
-    push({ type: 'press', time, x: event.clientX, y: event.clientY, target, interactive });
+    push({ type: 'press', time, x: event.clientX, y: event.clientY, target, interactive, touch: event.pointerType === 'touch' });
     // Disclosures (accordions, menus) open more content rather than complete anything.
     if (interactive && !control!.matches('summary, [aria-expanded], label, input, select, textarea')) push({ type: 'progress', time });
   };
@@ -170,8 +179,30 @@ export function createMoodReader(options: MoodReaderOptions = {}): MoodReader {
   const key = (event: KeyboardEvent) => {
     if (ignored(event.target)) return;
     const field = event.target instanceof Element ? event.target : null;
-    // Only whether the key deletes is read; the key itself is not kept.
-    push({ type: 'key', time: clock(), deletion: event.key === 'Backspace' || event.key === 'Delete', invalidField: !!field && isInvalid(field) });
+    const time = clock();
+    if (event.key === 'Tab') lastTab = { time, backward: event.shiftKey };
+    // Only key categories are read (deletes, activates a control, Escape); the key itself is not kept, and
+    // Enter or Space while typing in a text field is typing, not activation.
+    const control = field && !field.matches(TEXT_ENTRY) ? interactiveAt(field) : null;
+    const activation = !!control && (event.key === 'Enter' || event.key === ' ') && !event.repeat;
+    push({
+      type: 'key', time, deletion: event.key === 'Backspace' || event.key === 'Delete', invalidField: !!field && isInvalid(field),
+      activation, escape: event.key === 'Escape', target: activation ? describe(control!) : null
+    });
+    // A disabled control (aria-disabled, so still focusable) that is activated counts like a disabled press.
+    if (activation && isDisabled(control!)) {
+      const rect = control!.getBoundingClientRect();
+      push({ type: 'press', time, x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, target: describe(control!), interactive: false });
+    }
+  };
+
+  const focus = (event: FocusEvent) => {
+    // Keyboard navigation only: focus that follows a Tab press.
+    const time = clock();
+    if (!lastTab || time - lastTab.time > 200 || ignored(event.target)) return;
+    const element = event.target instanceof Element ? event.target : null;
+    push({ type: 'focus', time, target: element ? describe(element) : null, backward: lastTab.backward });
+    lastTab = undefined;
   };
 
   const progress = (event: Event) => {
@@ -193,6 +224,7 @@ export function createMoodReader(options: MoodReaderOptions = {}): MoodReader {
       scope.addEventListener('pointerdown', press as EventListener, listen);
       scope.addEventListener('scroll', scroll, listen);
       scope.addEventListener('keydown', key as EventListener, listen);
+      scope.addEventListener('focusin', focus as EventListener, listen);
       scope.addEventListener('submit', progress, listen);
       scope.addEventListener('change', progress, listen);
       scope.addEventListener(scopeIsDocument ? 'pointerout' : 'pointerleave', leave as EventListener, listen);
@@ -215,6 +247,9 @@ export function createMoodReader(options: MoodReaderOptions = {}): MoodReader {
     },
     read() {
       return listeners && last ? last : engine.evaluate(clock());
+    },
+    push(observation) {
+      if (listeners) push(observation);
     }
   };
 }

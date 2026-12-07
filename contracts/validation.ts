@@ -2,7 +2,7 @@ import { telemetryLabel, validBusinessEvent } from './business.js';
 import type { BusinessRegistry } from './business.js';
 import {
   MAX_BATCH, MAX_DOM_ATTRIBUTES, MAX_DOM_ATTRIBUTE_LENGTH, MAX_DOM_MUTATIONS, MAX_DOM_NODES, MAX_DOM_PARTS, MAX_DOM_TEXT,
-  MAX_DOM_VALUE_LENGTH, MAX_REPLAY_BLOCKS, VERSION, fastKinds, moodNames, navigationTypes, targetKinds
+  MAX_DOM_VALUE_LENGTH, MAX_REPLAY_BLOCKS, VERSION, fastKinds, helpOffers, helpOutcomes, moodInputs, moodNames, navigationTypes, targetKinds
 } from './index.js';
 import type { EventBatch } from './index.js';
 
@@ -298,8 +298,8 @@ export function validEvent(value: unknown, registry: BusinessRegistry = {}): boo
     case 'gesture':
       return has('gesture', 'durationMs') && count(event.durationMs) && validGesture(event.gesture);
     case 'mood':
-      return has('mood', 'score', 'trigger') && oneOf(moodNames, event.mood) && ratio(event.score) &&
-        (event.trigger === undefined || oneOf(fastKinds, event.trigger));
+      return has('mood', 'score', 'trigger', 'input') && oneOf(moodNames, event.mood) && ratio(event.score) &&
+        (event.trigger === undefined || oneOf(fastKinds, event.trigger)) && (event.input === undefined || oneOf(moodInputs, event.input));
     case 'mood_end':
       return has('mood', 'durationMs') && oneOf(moodNames, event.mood) && count(event.durationMs);
     case 'form_start':
@@ -311,13 +311,18 @@ export function validEvent(value: unknown, registry: BusinessRegistry = {}): boo
       return has('field', 'durationMs', 'corrections', 'invalid', 'filled') && target?.kind === 'form' && isLabel(event.field) &&
         count(event.durationMs) && count(event.corrections) && typeof event.invalid === 'boolean' && typeof event.filled === 'boolean';
     case 'click_intent':
-      return has('probability', 'clicked', 'leadMs') && oneOf(['a', 'btn'], target?.kind) && ratio(event.probability) &&
-        typeof event.clicked === 'boolean' && count(event.leadMs);
+      return has('probability', 'clicked', 'leadMs', 'clickedOther', 'adjusted', 'accuracy') && oneOf(['a', 'btn'], target?.kind) &&
+        ratio(event.probability) && typeof event.clicked === 'boolean' && count(event.leadMs) &&
+        (event.clickedOther === undefined || (typeof event.clickedOther === 'boolean' && !(event.clickedOther && event.clicked))) &&
+        (event.adjusted === undefined || ratio(event.adjusted)) && (event.accuracy === undefined || ratio(event.accuracy));
     case 'zoom':
       return has('scale') && Number.isFinite(event.scale) && event.scale > 0 && event.scale <= 20;
     case 'help':
-      return has('state', 'trigger') && oneOf(['shown', 'accepted', 'dismissed'], event.state) &&
+      return has('state', 'trigger') && oneOf(['shown', 'accepted', 'dismissed', 'held_out'], event.state) &&
         (oneOf(moodNames, event.trigger) || oneOf(fastKinds, event.trigger));
+    case 'help_outcome':
+      return has('trigger', 'offer', 'outcome', 'durationMs') && (oneOf(moodNames, event.trigger) || oneOf(fastKinds, event.trigger)) &&
+        oneOf(helpOffers, event.offer) && oneOf(helpOutcomes, event.outcome) && count(event.durationMs);
     case 'copy':
     case 'paste':
     case 'open':

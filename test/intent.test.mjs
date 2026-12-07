@@ -64,3 +64,40 @@ test('the tracker scores a click against the prediction made 300 ms earlier', ()
   assert.equal(tracker.click(100, 'pay'), null);
   assert.deepEqual(tracker.stats, { clicks: 1, top1: 1, probabilitySum: 0.7 });
 });
+
+test('a visitor who goes elsewhere lowers their fitted probability, and going to the predicted control raises it', async () => {
+  const { adjustProbability, calibrationAccuracy, newCalibration, updateCalibration } = await import('oculus');
+  let state = newCalibration();
+  // No record yet: the model is trusted as is.
+  assert.ok(Math.abs(adjustProbability(0.8, state) - 0.8) < 1e-9);
+  // Said 80 % for A, the visitor went to B, four times.
+  for (let index = 0; index < 4; index++) state = updateCalibration(state, 0.8, false);
+  const low = adjustProbability(0.8, state);
+  assert.ok(low < 0.5, 'falls well below the model: ' + low);
+  assert.ok(calibrationAccuracy(state).accuracy < calibrationAccuracy(state).mean);
+  // Then went to A every time: it recovers.
+  for (let index = 0; index < 6; index++) state = updateCalibration(state, 0.8, true);
+  const recovered = adjustProbability(0.8, state);
+  assert.ok(recovered > low);
+  // A visitor who always follows the prediction ends above the model.
+  let steady = newCalibration();
+  for (let index = 0; index < 10; index++) steady = updateCalibration(steady, 0.7, true);
+  assert.ok(adjustProbability(0.7, steady) > 0.75);
+  // Probabilities stay inside (0, 1).
+  assert.ok(adjustProbability(0.999, steady) < 1 && adjustProbability(0.001, state) > 0);
+});
+
+test('a stored calibration is validated before use', async () => {
+  const { parseCalibration } = await import('../.oculus-build/src/intent.js');
+  assert.deepEqual(parseCalibration('{"n":2,"hits":1,"expected":1.5}'), { n: 2, hits: 1, expected: 1.5 });
+  for (const text of [null, '', 'x', '{"n":1,"hits":2,"expected":1}', '{"n":-1,"hits":0,"expected":0}', '{"n":1}']) {
+    assert.equal(parseCalibration(text), undefined);
+  }
+});
+
+test('the fitted probability scales with the visitor\'s accuracy relative to the model', async () => {
+  const { adjustProbability } = await import('oculus');
+  // mean 0.98 over 2 predictions, 1 hit: accuracy (1 + 3 × 0.98) / 5 = 0.788, ratio ≈ 0.80.
+  const state = { n: 2, hits: 1, expected: 1.96 };
+  assert.ok(Math.abs(adjustProbability(0.8, state) - 0.8 * 0.788 / 0.98) < 1e-9);
+});

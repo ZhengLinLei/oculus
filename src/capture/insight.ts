@@ -1,7 +1,8 @@
 // Derived interaction signals: idle time, clicks without effect or with an error, predicted clicks, and touch
 // trouble (rage taps, near-miss taps, pinch-zoom). Each is computed on the device; only the outcome is sent.
-import { clickProbabilities, kinematics } from '../intent.js';
-import type { Candidate, Sample } from '../intent.js';
+import { adjustProbability, calibrationAccuracy, clickProbabilities, kinematics, newCalibration, parseCalibration, updateCalibration } from '../intent.js';
+import type { Candidate, IntentCalibration, Sample } from '../intent.js';
+import { readStorage, removeStorage, writeStorage } from '../identity.js';
 import { controlKinds, pointerPoint, sectionPosition } from '../targets.js';
 import type { ResolvedTarget } from '../targets.js';
 import type { CaptureContext } from './context.js';
@@ -48,7 +49,22 @@ export class InsightCapture {
   private zoomTimer?: number;
   private zoomScale = 1;
 
-  constructor(private readonly context: CaptureContext) {}
+  private calibration?: IntentCalibration;
+
+  /** `calibrationKey`: localStorage key for this visitor's prediction accuracy. */
+  constructor(private readonly context: CaptureContext, private readonly calibrationKey: string) {}
+
+  /** This visitor's prediction record (loaded from storage on first use). */
+  intentCalibration(): IntentCalibration {
+    this.calibration ??= parseCalibration(readStorage(this.calibrationKey, true)) ?? newCalibration();
+    return this.calibration;
+  }
+
+  /** Forgets the visitor's prediction record (on `reset()`). */
+  clearCalibration(): void {
+    this.calibration = newCalibration();
+    removeStorage(this.calibrationKey, true);
+  }
 
   attach(listen: AddEventListenerOptions): void {
     const { settings } = this.context;
@@ -87,7 +103,7 @@ export class InsightCapture {
   flush(): void {
     this.endIdle(performance.now());
     this.finishWatch();
-    this.resolveIntent(false);
+    this.resolveIntent('none');
     this.finishRageTaps();
   }
 
@@ -244,7 +260,8 @@ export class InsightCapture {
       return;
     }
     if ((this.cooldown.get(top.id) ?? 0) > now) return;
-    this.resolveIntent(false);
+    // The pointer has moved on to another prediction: the earlier one was not acted on.
+    this.resolveIntent('none');
     const target = list.find(item => item.id === top.id)!.target;
     this.intent = { element: top.id, target, probability: top.probability, since: now, deadline: now + INTENT_WINDOW_MS };
     this.scheduleIntent();
@@ -254,7 +271,7 @@ export class InsightCapture {
     window.clearTimeout(this.intentTimer);
     if (!this.intent) return;
     this.intentTimer = window.setTimeout(() => {
-      if (this.intent && performance.now() >= this.intent.deadline) this.resolveIntent(false);
+      if (this.intent && performance.now() >= this.intent.deadline) this.resolveIntent('none');
       else this.scheduleIntent();
     }, Math.max(50, this.intent.deadline - performance.now()));
   }
@@ -262,19 +279,30 @@ export class InsightCapture {
   private intentClick = (event: MouseEvent): void => {
     if (!this.intent || event.detail === 0) return;
     const element = this.context.scope.resolve(this.context.scope.source(event), controlKinds)?.element;
-    this.resolveIntent(element === this.intent.element);
+    this.resolveIntent(element === this.intent.element ? 'target' : 'other');
   };
 
-  private resolveIntent(clicked: boolean): void {
+  /**
+   * `target`: the predicted control was clicked; `other`: something else was clicked first; `none`: no click in
+   * the window. Only the first two say whether the prediction was right, so only they update the visitor's record.
+   */
+  private resolveIntent(result: 'target' | 'other' | 'none'): void {
     const intent = this.intent;
     if (!intent) return;
     this.intent = undefined;
     window.clearTimeout(this.intentTimer);
     const now = performance.now();
     this.cooldown.set(intent.element, now + INTENT_COOLDOWN_MS);
+    const before = this.intentCalibration();
+    const round = (value: number) => Math.round(value * 100) / 100;
     this.context.emit({
-      kind: 'click_intent', probability: Math.round(intent.probability * 100) / 100, clicked, leadMs: Math.round(now - intent.since)
+      kind: 'click_intent', probability: round(intent.probability), clicked: result === 'target',
+      clickedOther: result === 'other', adjusted: round(adjustProbability(intent.probability, before)),
+      accuracy: round(calibrationAccuracy(before).accuracy), leadMs: Math.round(now - intent.since)
     }, intent.target);
+    if (result === 'none') return;
+    this.calibration = updateCalibration(before, intent.probability, result === 'target');
+    writeStorage(this.calibrationKey, JSON.stringify(this.calibration), true);
   }
 
   // ── Touch ──

@@ -38,11 +38,16 @@ export function intentReport(events) {
   const targets = new Map();
   const buckets = [0.5, 0.6, 0.7, 0.8, 0.9].map(from => ({ from, to: Math.round((from + 0.1) * 10) / 10, predicted: 0, clicked: 0, expected: 0 }));
   let clicked = 0;
+  let other = 0;
   let lead = 0;
   for (const event of predictions) {
-    const row = targets.get(key(event.target)) ?? { target: key(event.target), predicted: 0, clicked: 0, probability: 0 };
+    const row = targets.get(key(event.target)) ?? { target: key(event.target), predicted: 0, clicked: 0, other: 0, probability: 0 };
     row.predicted++;
     row.probability += event.probability;
+    if (event.clickedOther) {
+      row.other++;
+      other++;
+    }
     if (event.clicked) {
       row.clicked++;
       clicked++;
@@ -57,12 +62,34 @@ export function intentReport(events) {
   return {
     predicted: predictions.length,
     clicked,
+    other,
     precision: predictions.length ? clicked / predictions.length : null,
+    // Among predictions the visitor acted on (clicked the target or something else): how often the target.
+    decided: clicked + other ? clicked / (clicked + other) : null,
+    visitors: visitorAccuracy(predictions),
     leadMs: clicked ? lead / clicked : null,
     targets: [...targets.values()].map(row => ({ ...row, probability: row.probability / row.predicted }))
       .sort((a, b) => b.predicted - a.predicted),
     buckets: buckets.filter(bucket => bucket.predicted)
   };
+}
+
+/**
+ * Per visitor: the SDK's own record of how predictable they are (`accuracy` on their latest prediction, before it
+ * resolved, and the model's probability vs the one fitted to them). Least predictable first.
+ */
+function visitorAccuracy(predictions) {
+  const latest = new Map();
+  for (const event of predictions) {
+    if (event.accuracy === undefined) continue;
+    const entry = latest.get(event.visitorId) ?? { visitor: event.visitorId, predictions: 0, last: null };
+    entry.predictions++;
+    if (!entry.last || event.time >= entry.last.time) entry.last = event;
+    latest.set(event.visitorId, entry);
+  }
+  return [...latest.values()].map(({ visitor, predictions: count, last }) => ({
+    visitor, predictions: count, accuracy: last.accuracy, probability: last.probability, adjusted: last.adjusted ?? last.probability
+  })).sort((a, b) => a.accuracy - b.accuracy);
 }
 
 /** Per form field: visits, median-free mean time, corrections, invalid and empty rates, and abandonment at the field. */
@@ -92,16 +119,51 @@ export function formFieldReport(events) {
   })).sort((a, b) => b.abandoned - a.abandoned || b.invalid - a.invalid || b.corrections - a.corrections || b.visits - a.visits);
 }
 
-/** Help offers by trigger: shown, accepted and dismissed. */
+/** Help offers by trigger: shown, accepted, dismissed and held out (the control group). */
 export function helpReport(events) {
   const rows = new Map();
   for (const event of events) {
     if (event.kind !== 'help') continue;
-    const entry = rows.get(event.trigger) ?? { trigger: event.trigger, shown: 0, accepted: 0, dismissed: 0 };
+    const entry = rows.get(event.trigger) ?? { trigger: event.trigger, shown: 0, accepted: 0, dismissed: 0, held_out: 0 };
     entry[event.state]++;
     rows.set(event.trigger, entry);
   }
   return [...rows.values()].sort((a, b) => b.shown - a.shown);
+}
+
+/**
+ * Whether help helps: for each offer group (accepted, dismissed, ignored, and held out, which saw no offer), how
+ * often the visitor progressed, got stuck again, left, or did nothing in the window. `lift` compares the progress
+ * rate of visitors who were offered help (accepted, dismissed or ignored) with the held-out group; it is null until
+ * the held-out group has at least `minHeldOut` outcomes. Groups chose themselves except the held-out one, so only
+ * the offered-versus-held-out comparison says whether offering help changes anything.
+ */
+export function helpOutcomeReport(events, minHeldOut = 10) {
+  const groups = new Map(['accepted', 'dismissed', 'ignored', 'held_out'].map(offer =>
+    [offer, { offer, total: 0, progressed: 0, stuck: 0, left: 0, timeout: 0, timeMs: 0 }]));
+  for (const event of events) {
+    if (event.kind !== 'help_outcome' || !groups.has(event.offer)) continue;
+    const group = groups.get(event.offer);
+    group.total++;
+    if (event.outcome in group) group[event.outcome]++;
+    if (event.outcome === 'progressed') group.timeMs += event.durationMs;
+  }
+  const rows = [...groups.values()].map(group => ({
+    ...group,
+    progressRate: group.total ? group.progressed / group.total : null,
+    meanTimeToProgressMs: group.progressed ? group.timeMs / group.progressed : null
+  }));
+  const offered = rows.filter(row => row.offer !== 'held_out');
+  const offeredTotal = offered.reduce((sum, row) => sum + row.total, 0);
+  const offeredRate = offeredTotal ? offered.reduce((sum, row) => sum + row.progressed, 0) / offeredTotal : null;
+  const heldOut = groups.get('held_out');
+  const heldOutRate = heldOut.total ? heldOut.progressed / heldOut.total : null;
+  return {
+    rows: rows.filter(row => row.total),
+    offeredRate,
+    heldOutRate,
+    lift: offeredRate !== null && heldOutRate !== null && heldOut.total >= minHeldOut ? offeredRate - heldOutRate : null
+  };
 }
 
 /** Reloads, back/forward returns, departures and returns, AFK time and pinch-zooms. */

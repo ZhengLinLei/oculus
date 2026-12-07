@@ -86,7 +86,7 @@ These additive fields and event kinds use the existing version 1 envelope. Recei
 | `action_result` | `name`, `outcome` of `success` or `error`, and integer `durationMs`. |
 | `performance` | `name` of `FCP`, `LCP` or `CLS`. `value` uses milliseconds for paint timing and a unitless score for layout shift. Updates are observations available from the browser, which can arrive more than once per document. |
 | `frontend_error` | `source` of `script` or `promise`. |
-| `mood` | A recognized behavioural state started. `mood` is `frustrated`, `confused` or `lost`. `score` is in [0, 1] with two decimals. `trigger` is an optional fast signal: `shake`, `orbit`, `rage` or `disabled`. The optional target is the annotated element at that spot. Opt-in and consent-gated; see [mood recognition](../docs/mood-recognition.md). |
+| `mood` | A recognized behavioural state started. `mood` is `frustrated`, `confused` or `lost`. `score` is in [0, 1] with two decimals. `trigger` is an optional fast signal: `shake`, `orbit`, `rage`, `disabled` or `error`. Optional `input` is `pointer`, `touch` or `keyboard`, the kind of input at the time. The optional target is the annotated element at that spot. Opt-in and consent-gated; see [mood recognition](../docs/mood-recognition.md). |
 | `mood_end` | The state ended, changed, or the page view ended. `mood` as above and integer `durationMs`. |
 | Detailed `gesture` | Optional swipe `speed`, `pathLength` and `reversals`. A `drag` carries `distance`, `pathLength` and `reversals`. A `rotate` carries signed `degrees`; a `pinch` may include signed `rotation`. Distances are CSS pixels, speeds are CSS pixels per second. |
 | `pointer.sampleRate` | Optional inclusion probability greater than zero and at most one. Consumers may weight samples by `1 / sampleRate`. |
@@ -101,13 +101,14 @@ Additive kinds in the version 1 envelope (see [derived signals](../docs/sdk-refe
 | --- | --- |
 | `idle` | Integer `durationMs`: time without input while the page was visible. |
 | `dead_click`, `error_click` | Point fields and the clicked target, if resolved. |
-| `click_intent` | Required `btn` or `a` target, `probability` in [0, 1] (the SDK reports from 0.5), `clicked` boolean, integer `leadMs` (0 when not clicked). |
+| `click_intent` | Required `btn` or `a` target, `probability` in [0, 1] (the SDK reports from 0.5), `clicked` boolean, integer `leadMs` (0 when not clicked). Optional `clickedOther` (another control was clicked first; never with `clicked: true`), and `accuracy` and `adjusted` in [0, 1]: the visitor's prediction record before this one and the probability fitted to it. |
 | `form_field` | Required `form` target, `field` label, integer `durationMs` and `corrections`, `invalid` and `filled` booleans. |
 | `form_abandon.field` | Optional: the last edited field. |
 | `rage_tap` | Point fields with `pointer: "touch"` and integer `taps` (3 or more). |
 | `tap_miss` | Point fields with `pointer: "touch"`, the nearby `btn` or `a` as `control`, and integer `distance` in CSS pixels. |
 | `zoom` | `scale`, the visual viewport scale after the pinch, greater than 0 and at most 20. |
-| `help` | `state` of `shown`, `accepted` or `dismissed`, and `trigger`: a mood (`frustrated`, `confused`, `lost`) or a fast signal (`shake`, `orbit`, `rage`, `disabled`). Optional target. |
+| `help` | `state` of `shown`, `accepted`, `dismissed` or `held_out` (a trigger in the control group: nothing was shown), and `trigger`: a mood (`frustrated`, `confused`, `lost`) or a fast signal (`shake`, `orbit`, `rage`, `disabled`, `error`). Optional target. |
+| `help_outcome` | `trigger` as above, `offer` (`accepted`, `dismissed`, `ignored`, `held_out`), `outcome` (`progressed`, `stuck`, `left`, `timeout`) and integer `durationMs` from the trigger. Optional target. |
 
 ## Keyboard, touch and delivery metadata
 

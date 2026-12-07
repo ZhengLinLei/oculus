@@ -359,7 +359,10 @@ function setHelp(on) {
         'form/signup': 'Use any email address: accounts in this demo stay on your computer.',
         'tag/gesture-pad': 'Draw with your finger or mouse inside the dotted area. Pinch and swipe work too.'
       },
-      action: { label: 'Contact support', run: () => $('support-form').scrollIntoView({ block: 'center', behavior: 'smooth' }) }
+      action: { label: 'Contact support', run: () => $('support-form').scrollIntoView({ block: 'center', behavior: 'smooth' }) },
+      // Paying is where a stuck visitor wants to get; one trigger in five gets no offer, as a control group.
+      goal: '[oculus-btn="pay"]',
+      holdout: 0.2
     });
   } else if (!on && help) {
     help.destroy();

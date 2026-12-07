@@ -1,5 +1,5 @@
 // Signals section of the dashboard: clicks that did not work, click prediction, form fields, presence and help.
-import { clickProblems, formFieldReport, helpReport, intentReport, presenceReport } from './signals-analytics.js';
+import { clickProblems, formFieldReport, helpOutcomeReport, helpReport, intentReport, presenceReport } from './signals-analytics.js';
 
 const $ = id => document.getElementById(id);
 const percent = value => value === null || value === undefined ? '—' : Math.round(value * 100) + '%';
@@ -33,11 +33,15 @@ export function renderSignals(events) {
 
   const intent = intentReport(events);
   $('intent-summary').textContent = intent.predicted
-    ? intent.predicted + ' predicted clicks · ' + percent(intent.precision) + ' came true' +
+    ? intent.predicted + ' predicted clicks · ' + percent(intent.precision) + ' came true · ' + intent.other + ' went to another control' +
+      (intent.decided !== null ? ' (' + percent(intent.decided) + ' right when the visitor acted)' : '') +
       (intent.leadMs ? ' · predicted ' + Math.round(intent.leadMs) + ' ms before the click on average' : '')
     : 'No predictions yet. Turn on clickIntent to predict clicks from cursor motion.';
-  rows('intent-rows', intent.targets.slice(0, 12).map(row => [row.target, row.predicted, row.clicked, percent(row.probability)]),
+  rows('intent-rows', intent.targets.slice(0, 12).map(row => [row.target, row.predicted, row.clicked, row.other, percent(row.probability)]),
     'No predicted clicks in this selection.');
+  rows('intent-visitors', intent.visitors.slice(0, 8).map(row => [
+    row.visitor.slice(0, 8), row.predictions, percent(row.accuracy), percent(row.probability) + ' → ' + percent(row.adjusted)
+  ]), 'Per-visitor accuracy appears once the SDK reports it (clickIntent).');
   const calibration = $('intent-calibration');
   calibration.replaceChildren(...intent.buckets.map(bucket => {
     const item = document.createElement('div');
@@ -88,6 +92,16 @@ export function renderSignals(events) {
     return group;
   }));
 
-  rows('help-rows', helpReport(events).map(row => [row.trigger, row.shown, row.accepted, row.dismissed]),
+  rows('help-rows', helpReport(events).map(row => [row.trigger, row.shown, row.accepted, row.dismissed, row.held_out]),
     'No help offers yet. Add oculus/help to the page.');
+  const outcomes = helpOutcomeReport(events);
+  const labels = { accepted: 'Accepted', dismissed: 'Dismissed', ignored: 'Left open', held_out: 'Held out (no offer)' };
+  rows('help-outcomes', outcomes.rows.map(row => [
+    labels[row.offer], row.total, percent(row.progressRate), row.stuck, row.left, row.timeout
+  ]), 'No outcomes yet. Each offer is followed for a minute (outcomeMs).');
+  $('help-lift').textContent = outcomes.lift !== null
+    ? 'Offered help: ' + percent(outcomes.offeredRate) + ' progressed, held out: ' + percent(outcomes.heldOutRate) +
+      ' · difference ' + (outcomes.lift >= 0 ? '+' : '') + Math.round(outcomes.lift * 100) + ' points'
+    : 'Set holdout (e.g. 0.2) to keep a control group: only offered-versus-held-out says whether offering help changes anything. ' +
+      'Accepted versus dismissed compares visitors who chose differently.';
 }

@@ -114,7 +114,8 @@ export function attachDebug(options: DebugOptions = {}): DebugHandle {
 
   const view = createDebugView(root, {
     mood: () => reading,
-    stats: () => ({ recording: isRecording(), ...payloads })
+    stats: () => ({ recording: isRecording(), ...payloads }),
+    accuracy: () => tracker()?.intentAccuracy() ?? null
   });
 
   // Launcher.

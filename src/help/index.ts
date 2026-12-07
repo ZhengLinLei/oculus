@@ -6,7 +6,9 @@
 import { MOOD_ALERT, Oculus, createMoodReader } from '../index.js';
 import type { MoodReader, MoodReading } from '../index.js';
 
-type Trigger = 'frustrated' | 'confused' | 'lost' | 'disabled' | 'rage';
+type Trigger = 'frustrated' | 'confused' | 'lost' | 'disabled' | 'rage' | 'error';
+type Offer = 'accepted' | 'dismissed' | 'ignored' | 'held_out';
+type Outcome = 'progressed' | 'stuck' | 'left' | 'timeout';
 type TargetLike = { kind: 'section' | 'img' | 'btn' | 'header' | 'a' | 'tag' | 'form'; id: string };
 
 export interface HelpOptions {
@@ -33,6 +35,18 @@ export interface HelpOptions {
   requireConsent?: boolean;
   /** Element to observe. Default the document. */
   scope?: Element;
+  /**
+   * Share of triggers, from 0 to 0.5, that get no offer and are only measured (`held_out`): the control group that
+   * says whether offering help changes what happens next. Default 0.
+   */
+  holdout?: number;
+  /** How long after a trigger to wait for progress before reporting `timeout`. Default 60 s. */
+  outcomeMs?: number;
+  /**
+   * CSS selector for controls whose use means the visitor moved on (for example `[oculus-btn="pay"]`). Submitting a
+   * form, an SPA navigation, using the control the offer pointed at once it works, and `progress()` also count.
+   */
+  goal?: string;
   /** Colours of the callout. */
   theme?: { background?: string; text?: string; accent?: string; font?: string };
 }
@@ -48,6 +62,8 @@ export interface HelpHandle {
   /** Opens the callout now, e.g. from your own trigger. */
   show(message: string, element?: Element): void;
   dismiss(): void;
+  /** Tell the component the visitor got where they were going (e.g. after a confirmed payment). */
+  progress(): void;
   readonly open: boolean;
   destroy(): void;
 }
@@ -102,7 +118,7 @@ function tipFor(tips: Record<string, string>, element: Element | undefined): str
 
 /** Adds the help component to the page. The handle removes it again. */
 export function attachHelp(options: HelpOptions = {}): HelpHandle {
-  const triggers = new Set<Trigger>(options.triggers ?? ['frustrated', 'confused', 'disabled', 'rage']);
+  const triggers = new Set<Trigger>(options.triggers ?? ['frustrated', 'confused', 'disabled', 'rage', 'error']);
   const threshold = options.threshold ?? MOOD_ALERT;
   const maxPerPage = options.maxPerPage ?? 2;
   const cooldownMs = options.cooldownMs ?? 30_000;
@@ -148,9 +164,14 @@ export function attachHelp(options: HelpOptions = {}): HelpHandle {
   let quietUntil = 0;
   let current: HelpContext | undefined;
   let reader: MoodReader | undefined;
+  let signals: { tracker: Oculus; stop: () => void } | undefined;
   const listeners = new AbortController();
+  const holdout = Math.min(0.5, Math.max(0, options.holdout ?? 0));
+  const outcomeMs = options.outcomeMs ?? 60_000;
+  // The offer being followed up: what the visitor did with it, and what happened next.
+  let pending: { context: HelpContext; offer: Offer; since: number; timer: number } | undefined;
 
-  function report(state: 'shown' | 'accepted' | 'dismissed', context: HelpContext) {
+  function report(state: 'shown' | 'accepted' | 'dismissed' | 'held_out', context: HelpContext) {
     const trigger = context.trigger;
     try {
       tracker()?.trackHelp(state, trigger, context.target);
@@ -158,6 +179,45 @@ export function attachHelp(options: HelpOptions = {}): HelpHandle {
       // A tracker that is stopped or a target the tracker refuses: the help itself still works.
     }
   }
+
+  function follow(context: HelpContext, offer: Offer) {
+    settle('timeout');
+    pending = { context, offer, since: performance.now(), timer: window.setTimeout(() => settle('timeout'), outcomeMs) };
+  }
+
+  function settle(outcome: Outcome) {
+    const followed = pending;
+    if (!followed) return;
+    pending = undefined;
+    window.clearTimeout(followed.timer);
+    const oculus = tracker();
+    try {
+      oculus?.trackHelpOutcome(followed.offer, outcome, followed.context.trigger, Math.round(performance.now() - followed.since),
+        followed.context.target);
+      // Leaving: send now, while the page can still use keepalive.
+      if (outcome === 'left') void oculus?.flush();
+    } catch {
+      // As above.
+    }
+  }
+
+  const works = (element: Element) => !element.matches(':disabled') && element.closest('[aria-disabled="true"]') === null;
+  function progressed(element: Element | null) {
+    if (!pending || !element || host.contains(element)) return;
+    const offered = pending.context.element;
+    const control = element.closest('button, a[href], [role="button"], input[type="submit"]');
+    const onGoal = options.goal ? element.closest(options.goal) : null;
+    const onOffered = control && offered && (control === offered || control.contains(offered) || offered.contains(control));
+    if ((onGoal && works(onGoal)) || (onOffered && works(control))) settle('progressed');
+  }
+  const listen = { capture: true, signal: listeners.signal };
+  document.addEventListener('click', event => progressed(event.target instanceof Element ? event.target : null), listen);
+  document.addEventListener('submit', () => settle('progressed'), listen);
+  addEventListener('hashchange', () => settle('progressed'), listen);
+  addEventListener('popstate', () => settle('progressed'), listen);
+  // beforeunload runs before the tracker's own pagehide flush; pagehide covers pages without it (bfcache, mobile).
+  addEventListener('beforeunload', () => settle('left'), listen);
+  addEventListener('pagehide', () => settle('left'), listen);
 
   function place(element?: Element) {
     callout.style.left = callout.style.top = callout.style.right = callout.style.bottom = '';
@@ -191,6 +251,7 @@ export function attachHelp(options: HelpOptions = {}): HelpHandle {
     callout.hidden = true;
     quietUntil = performance.now() + cooldownMs;
     report(state, context);
+    if (pending?.context === context) pending.offer = state;
     if (state !== 'accepted' || !options.action) return;
     if (options.action.run) options.action.run(context);
     else if (options.action.href) window.open(options.action.href, '_blank', 'noopener');
@@ -204,20 +265,42 @@ export function attachHelp(options: HelpOptions = {}): HelpHandle {
   function triggerOf(reading: MoodReading): Trigger | undefined {
     if (reading.fastKind === 'disabled' && triggers.has('disabled')) return 'disabled';
     if (reading.fastKind === 'rage' && triggers.has('rage')) return 'rage';
+    if (reading.fastKind === 'error' && triggers.has('error')) return 'error';
     if (reading.mood && reading.mood !== 'away' && triggers.has(reading.mood) && reading.score >= threshold) return reading.mood;
   }
 
+  /** Feeds the SDK's derived signals (dead and error clicks, rage and missed taps, zoom) into this reader too. */
+  function connectSignals() {
+    const oculus = tracker();
+    if (!oculus || signals?.tracker === oculus) return;
+    signals?.stop();
+    signals = { tracker: oculus, stop: oculus.onSignal(signal => reader?.push({ type: 'signal', signal, time: performance.now() })) };
+  }
+
   function onReading(reading: MoodReading) {
+    connectSignals();
+    const trigger = triggerOf(reading);
+    // Stuck again after the offer (or the held-out trigger): give the visitor a few seconds first.
+    if (pending && trigger && !current && performance.now() - pending.since > 5000) settle('stuck');
     if (current || shown >= maxPerPage || performance.now() < quietUntil) return;
     if (options.requireConsent !== false && !tracker()?.inspect().moodConsent) return;
-    const trigger = triggerOf(reading);
     if (!trigger) return;
     const rect = reading.target?.rect;
     const hit = rect ? document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2) : null;
     const element = hit && !host.contains(hit) ? hit : undefined;
     const message = tipFor(options.tips ?? {}, element) ?? fallback;
     if (!message) return;
-    open({ trigger, message, element, target: annotationOf(element) });
+    const context = { trigger, message, element, target: annotationOf(element) };
+    if (Math.random() < holdout) {
+      // Control group: counts like an offer for pacing, but nothing is shown.
+      shown++;
+      quietUntil = performance.now() + cooldownMs;
+      report('held_out', context);
+      follow(context, 'held_out');
+      return;
+    }
+    open(context);
+    follow(context, 'ignored');
   }
 
   reader = createMoodReader({
@@ -233,8 +316,11 @@ export function attachHelp(options: HelpOptions = {}): HelpHandle {
       open({ trigger: 'confused', message, element, target: annotationOf(element) });
     },
     dismiss: () => finish('dismissed'),
+    progress: () => settle('progressed'),
     get open() { return !!current; },
     destroy() {
+      settle('timeout');
+      signals?.stop();
       reader?.stop();
       reader = undefined;
       listeners.abort();

@@ -44,10 +44,7 @@ export function iconNode(name, className) {
   return holder.firstChild;
 }
 
-const brandMark = '<svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">' +
-  '<circle cx="16" cy="16" r="13" fill="none" stroke="#1a73e8" stroke-width="3"/>' +
-  '<circle cx="16" cy="16" r="5.5" fill="#1967d2"/>' +
-  '<circle cx="18" cy="14" r="1.8" fill="#fff"/></svg>';
+const brandMark = '<svg class="brand-mark" viewBox="97.5 96 410 350" aria-hidden="true"><path d="M380.54 127.48A149 149 0 0 0 340.5 122L264.5 122A149 149 0 0 0 225.34 415L267.85 336L264.5 336A65 65 0 0 1 199.5 271A65 65 0 0 1 264.5 206L338.03 206Z" transform="translate(-8 15)" fill="#424649"/><path d="M380.54 127.48A149 149 0 0 0 340.5 122L264.5 122A149 149 0 0 0 225.34 415L267.85 336L264.5 336A65 65 0 0 1 199.5 271A65 65 0 0 1 264.5 206L338.03 206Z" transform="translate(8 -15) rotate(180 302.5 271)" fill="#424649"/></svg>';
 
 const routes = [
   { href: '/dashboard', match: ['/dashboard'], label: 'Dashboard', icon: 'dashboard' },

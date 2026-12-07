@@ -312,6 +312,17 @@ async function renderMood() {
     return chip;
   }));
 
+  const coverage = $('mood-coverage');
+  coverage.replaceChildren(...(summary.coverage ?? []).map(row => {
+    const tr = document.createElement('tr');
+    for (const [index, value] of [row.input, row.views, row.moods, row.per100 ?? '—'].entries()) {
+      const cell = tr.insertCell();
+      cell.textContent = typeof value === 'number' ? value.toLocaleString() : value;
+      if (index) cell.className = 'num';
+    }
+    return tr;
+  }));
+
   const body = $('mood-targets');
   body.replaceChildren();
   const targets = summary.topTargets ?? [];

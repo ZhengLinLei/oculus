@@ -2,7 +2,7 @@ import { moodNames } from '../../contracts/index.js';
 import type { ReportedMood, Target } from '../../contracts/index.js';
 import { createMoodReader } from '../mood-reader.js';
 import type { MoodReader, MoodReaderOptions } from '../mood-reader.js';
-import type { MoodReading } from '../mood.js';
+import type { MoodReading, MoodSignal } from '../mood.js';
 import type { CaptureContext } from './context.js';
 
 /** Reports when a recognized behavioural state starts (`mood`) and how long it lasted (`mood_end`). */
@@ -23,6 +23,11 @@ export class MoodCapture {
       }
     });
     this.reader.start();
+  }
+
+  /** A signal derived elsewhere in the SDK (dead click, error click, rage or missed tap, zoom). */
+  signal(signal: MoodSignal): void {
+    this.reader?.push({ type: 'signal', signal, time: (this.options.clock ?? (() => performance.now()))() });
   }
 
   stop(): void {
@@ -48,7 +53,8 @@ export class MoodCapture {
     const target = this.targetOf(reading);
     this.active = { mood, since: performance.now(), target };
     this.context.emit({
-      kind: 'mood', mood, score: Math.round(reading.score * 100) / 100, trigger: reading.fastKind ?? undefined
+      kind: 'mood', mood, score: Math.round(reading.score * 100) / 100, trigger: reading.fastKind ?? undefined,
+      input: reading.input ?? undefined
     }, target);
   }
 

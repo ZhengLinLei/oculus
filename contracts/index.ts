@@ -56,8 +56,17 @@ export type SectionPosition = { id: string; x: number; y: number };
 export const moodNames = ['frustrated', 'confused', 'lost'] as const;
 export type ReportedMood = typeof moodNames[number];
 /** Fast signals that can trigger a mood before the slower window-based estimate catches up. */
-export const fastKinds = ['shake', 'orbit', 'rage', 'disabled'] as const;
+export const fastKinds = ['shake', 'orbit', 'rage', 'disabled', 'error'] as const;
 export type FastKind = typeof fastKinds[number];
+/** How the visitor was interacting when a mood started: mood signals differ, so coverage differs too. */
+export const moodInputs = ['pointer', 'touch', 'keyboard'] as const;
+export type MoodInput = typeof moodInputs[number];
+/** What happened to a help offer: taken, closed, left open, or held back as a control group. */
+export const helpOffers = ['accepted', 'dismissed', 'ignored', 'held_out'] as const;
+export type HelpOffer = typeof helpOffers[number];
+/** What the visitor did next: moved on, got stuck again, left the page, or nothing within the window. */
+export const helpOutcomes = ['progressed', 'stuck', 'left', 'timeout'] as const;
+export type HelpOutcome = typeof helpOutcomes[number];
 export type Gesture =
   | { kind: 'swipe'; direction: 'left' | 'right' | 'up' | 'down'; distance: number; speed?: number; pathLength?: number; reversals?: number }
   | { kind: 'long_press' }
@@ -101,15 +110,19 @@ type Signal =
     }
   | { kind: 'dom_mutations'; snapshot: string; mutations: DomMutation[] }
   | { kind: 'gesture'; gesture: Gesture; durationMs: number }
-  | { kind: 'mood'; mood: ReportedMood; score: number; trigger?: FastKind }
+  | { kind: 'mood'; mood: ReportedMood; score: number; trigger?: FastKind; input?: MoodInput }
   | { kind: 'mood_end'; mood: ReportedMood; durationMs: number }
   | { kind: 'form_start' | 'form_submit' }
   /** `field`: the last field the visitor edited before leaving. */
   | { kind: 'form_abandon'; field?: string }
   /** One visit to a form field, reported on blur. Values are never read; `filled` says only whether it is empty. */
   | { kind: 'form_field'; field: string; durationMs: number; corrections: number; invalid: boolean; filled: boolean }
-  /** A predicted click: the SDK expected a click on the target with `probability`; `clicked` says whether it came. */
-  | { kind: 'click_intent'; probability: number; clicked: boolean; leadMs: number }
+  /**
+   * A predicted click: the SDK expected a click on the target with `probability`; `clicked` says whether it came,
+   * `clickedOther` whether something else was clicked instead. `accuracy` is how often predictions came true for
+   * this visitor before this one, and `adjusted` the probability fitted to that record.
+   */
+  | { kind: 'click_intent'; probability: number; clicked: boolean; clickedOther?: boolean; adjusted?: number; accuracy?: number; leadMs: number }
   /** A click on something that looks clickable with no visible effect within a second. */
   | ({ kind: 'dead_click' } & Point)
   /** A click followed by a frontend error within a second. */
@@ -121,7 +134,12 @@ type Signal =
   /** Browser pinch-zoom settled at `scale` (visual viewport). */
   | { kind: 'zoom'; scale: number }
   /** The help component offered help, and what the visitor did with it. */
-  | { kind: 'help'; state: 'shown' | 'accepted' | 'dismissed'; trigger: ReportedMood | FastKind }
+  | { kind: 'help'; state: 'shown' | 'accepted' | 'dismissed' | 'held_out'; trigger: ReportedMood | FastKind }
+  /**
+   * What followed a help offer (or a held-out trigger, the control group): `offer` says what the visitor did with
+   * it, `outcome` what happened next, `durationMs` how long after the trigger that was known.
+   */
+  | { kind: 'help_outcome'; trigger: ReportedMood | FastKind; offer: HelpOffer; outcome: HelpOutcome; durationMs: number }
   | { kind: 'copy' | 'paste' | 'open' | 'account_created' };
 
 export type OculusEvent = Signal & {

@@ -114,7 +114,7 @@ p { margin: 0; }
 }
 .brand:hover { text-decoration: none; }
 .brand b { color: var(--text-2); font-weight: 500; }
-.brand-mark { width: 28px; height: 28px; flex: none; }
+.brand-mark { width: 30px; height: 26px; flex: none; }
 .topbar-divider { width: 1px; height: 32px; background: var(--outline); margin: 0 8px; }
 .context-picker {
   display: inline-flex; flex-direction: column; justify-content: center;

@@ -113,6 +113,9 @@
             <div class="row between"><h3>Mood moments per day</h3><div class="legend" id="mood-legend"></div></div>
             <div id="mood-chart" class="chart"></div>
             <div class="chip-set" id="mood-triggers" aria-label="Detected triggers"></div>
+            <h3 class="caption">Coverage by input</h3>
+            <p class="caption">Keyboard and touch give the reader fewer signals: a low rate there is not proof those visitors were fine.</p>
+            <div class="table-wrap"><table class="data-table table-compact"><thead><tr><th scope="col">Input</th><th scope="col" class="num">Views using it</th><th scope="col" class="num">Moods</th><th scope="col" class="num">Per 100 views</th></tr></thead><tbody id="mood-coverage"></tbody></table></div>
           </div>
           <div class="mood-targets">
             <div class="card-header"><div class="titles"><h3>Where users get frustrated</h3><p>Targets under the pointer when a mood was detected.</p></div></div>
@@ -180,7 +183,9 @@
         <section class="card" aria-labelledby="intent-title">
           <div class="card-header"><div class="titles"><h2 id="intent-title">Click prediction</h2>
             <p id="intent-summary">Predicted clicks (<code>clickIntent</code>) and whether the visitor clicked.</p></div></div>
-          <div class="table-wrap"><table><thead><tr><th>Target</th><th class="num">Predicted</th><th class="num">Clicked</th><th class="num">Avg. p</th></tr></thead><tbody id="intent-rows"></tbody></table></div>
+          <div class="table-wrap"><table><thead><tr><th>Target</th><th class="num">Predicted</th><th class="num">Clicked</th><th class="num">Went elsewhere</th><th class="num">Avg. p</th></tr></thead><tbody id="intent-rows"></tbody></table></div>
+          <div class="card-body"><h3 class="caption">Per visitor</h3><p class="caption">Each visitor's record on the device: going to the predicted control raises it, going elsewhere lowers it, not clicking leaves it. The last column is the model's probability and the one fitted to that visitor.</p></div>
+          <div class="table-wrap"><table><thead><tr><th>Visitor</th><th class="num">Predictions</th><th class="num">Accuracy</th><th class="num">Model → fitted</th></tr></thead><tbody id="intent-visitors"></tbody></table></div>
           <div class="card-body"><h3 class="caption">Calibration</h3><div id="intent-calibration" class="calibration"></div></div>
         </section>
         <section class="card span-2" aria-labelledby="fields-title">
@@ -196,7 +201,9 @@
         <section class="card" aria-labelledby="help-title">
           <div class="card-header"><div class="titles"><h2 id="help-title">Help component</h2>
             <p>Offers made by <code>oculus/help</code> and what visitors did with them.</p></div></div>
-          <div class="table-wrap"><table><thead><tr><th>Trigger</th><th class="num">Shown</th><th class="num">Accepted</th><th class="num">Dismissed</th></tr></thead><tbody id="help-rows"></tbody></table></div>
+          <div class="table-wrap"><table><thead><tr><th>Trigger</th><th class="num">Shown</th><th class="num">Accepted</th><th class="num">Dismissed</th><th class="num">Held out</th></tr></thead><tbody id="help-rows"></tbody></table></div>
+          <div class="card-body"><h3 class="caption">Does it help?</h3><p class="caption" id="help-lift">What happened after each offer, within the outcome window.</p></div>
+          <div class="table-wrap"><table><thead><tr><th>Offer</th><th class="num">Outcomes</th><th class="num">Progressed</th><th class="num">Stuck again</th><th class="num">Left</th><th class="num">Nothing</th></tr></thead><tbody id="help-outcomes"></tbody></table></div>
         </section>
       </div>
 

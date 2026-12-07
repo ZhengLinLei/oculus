@@ -3,7 +3,8 @@ import { sessionsOf } from './analytics.js';
 import { accepts } from './reports.js';
 
 const MOODS = ['frustrated', 'confused', 'lost'];
-const TRIGGERS = ['shake', 'orbit', 'rage', 'disabled'];
+const TRIGGERS = ['shake', 'orbit', 'rage', 'disabled', 'error'];
+const INPUTS = ['pointer', 'touch', 'keyboard'];
 const DAY_MS = 86_400_000;
 const TOP_TARGETS = 10;
 
@@ -15,6 +16,8 @@ const emptyCounts = () => ({ frustrated: 0, confused: 0, lost: 0 });
  *   topTargets: Array<{ target: string, count: number, frustrated: number, confused: number, lost: number }>,
  *   sessionsAffected: number, timeline: Array<{ day: string, frustrated: number, confused: number, lost: number }> }}
  * `byTrigger.none` counts states recognized without a fast signal. Targets are `kind/id` labels.
+ * `coverage` compares, per kind of input, page views and the moods recognized in them: keyboard and touch produce
+ * fewer of the signals the reader weighs, so a low rate there is not evidence that those visitors were fine.
  */
 export function moodSummary(events) {
   const byMood = emptyCounts();
@@ -22,12 +25,25 @@ export function moodSummary(events) {
   const targets = new Map();
   const sessions = new Set();
   const days = new Map();
+  const viewInputs = new Map();
   let total = 0;
+  for (const event of events ?? []) {
+    const input = inputOf(event);
+    if (input && event?.pageViewId) {
+      const seen = viewInputs.get(event.pageViewId) ?? new Set();
+      seen.add(input);
+      viewInputs.set(event.pageViewId, seen);
+    }
+  }
+  const coverage = Object.fromEntries(INPUTS.map(input => [input, { views: 0, moods: 0 }]));
+  // A view counts once for every kind of input used in it, so each rate is per view that used that input.
+  for (const seen of viewInputs.values()) for (const input of seen) coverage[input].views++;
   for (const event of events ?? []) {
     if (event?.kind !== 'mood' || !MOODS.includes(event.mood)) continue;
     total++;
     byMood[event.mood]++;
     byTrigger[TRIGGERS.includes(event.trigger) ? event.trigger : 'none']++;
+    if (INPUTS.includes(event.input)) coverage[event.input].moods++;
     if (event.target) {
       const key = event.target.kind + '/' + event.target.id;
       const row = targets.get(key) ?? { target: key, count: 0, ...emptyCounts() };
@@ -45,10 +61,25 @@ export function moodSummary(events) {
   }
   return {
     total, byMood, byTrigger,
+    coverage: INPUTS.map(input => ({
+      input, views: coverage[input].views, moods: coverage[input].moods,
+      per100: coverage[input].views ? Math.round(1000 * coverage[input].moods / coverage[input].views) / 10 : null
+    })),
     topTargets: [...targets.values()].sort((a, b) => b.count - a.count || a.target.localeCompare(b.target)).slice(0, TOP_TARGETS),
     sessionsAffected: sessions.size,
     timeline: [...days.values()].sort((a, b) => a.day.localeCompare(b.day))
   };
+}
+
+/** The kind of input an event shows, if any: pointer (mouse or pen), touch, or keyboard. */
+function inputOf(event) {
+  if (!event) return undefined;
+  if (event.kind === 'mood' && INPUTS.includes(event.input)) return event.input;
+  if (event.kind === 'focus' && event.input === 'keyboard') return 'keyboard';
+  if (event.kind === 'click' && event.keyboard) return 'keyboard';
+  if (event.pointer === 'touch') return 'touch';
+  if (event.pointer === 'mouse' || event.pointer === 'pen') return 'pointer';
+  return undefined;
 }
 
 /**

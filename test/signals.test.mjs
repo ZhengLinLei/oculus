@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { validEvent } from 'oculus/contracts';
 import { attentionBands, clickProblems, formFieldReport, helpReport, intentReport, presenceReport, scrollAt } from '../analytics/signals.js';
 
 const btn = id => ({ kind: 'btn', id });
@@ -60,8 +61,8 @@ test('counts help offers by trigger', () => {
     { kind: 'help', state: 'dismissed', trigger: 'rage_click' },
     { kind: 'help', state: 'shown', trigger: 'frustrated' }
   ]), [
-    { trigger: 'frustrated', shown: 2, accepted: 1, dismissed: 0 },
-    { trigger: 'rage_click', shown: 1, accepted: 0, dismissed: 1 }
+    { trigger: 'frustrated', shown: 2, accepted: 1, dismissed: 0, held_out: 0 },
+    { trigger: 'rage_click', shown: 1, accepted: 0, dismissed: 1, held_out: 0 }
   ]);
 });
 
@@ -114,5 +115,78 @@ test('attention bands count on-screen time while visible and not AFK, and how ma
   assert.deepEqual(bands, [
     { top: 0, seconds: 8, reach: 1 },
     { top: 100, seconds: 2, reach: 0.5 }
+  ]);
+});
+
+test('separates predictions that went to another control and reports each visitor\'s record', () => {
+  const report = intentReport([
+    { kind: 'click_intent', visitorId: 'v1', time: 1, target: btn('pay'), probability: 0.8, clicked: false, clickedOther: true, accuracy: 0.8, adjusted: 0.8, leadMs: 0 },
+    { kind: 'click_intent', visitorId: 'v1', time: 2, target: btn('pay'), probability: 0.8, clicked: false, clickedOther: true, accuracy: 0.6, adjusted: 0.62, leadMs: 0 },
+    { kind: 'click_intent', visitorId: 'v1', time: 3, target: btn('pay'), probability: 0.8, clicked: false, accuracy: 0.45, adjusted: 0.46, leadMs: 0 },
+    { kind: 'click_intent', visitorId: 'v2', time: 4, target: btn('pay'), probability: 0.7, clicked: true, accuracy: 0.9, adjusted: 0.84, leadMs: 200 }
+  ]);
+  assert.equal(report.other, 2);
+  assert.equal(report.decided, 1 / 3);
+  assert.equal(report.targets[0].other, 2);
+  assert.deepEqual(report.visitors.map(row => [row.visitor, row.predictions, row.accuracy, row.adjusted]),
+    [['v1', 3, 0.45, 0.46], ['v2', 1, 0.9, 0.84]]);
+});
+
+test('validates the click prediction record fields', () => {
+  const base = {
+    id: '6f1c2b8e-7a4d-4f2e-9b1a-3c5d7e9f1a2b', time: 1, page: 'home', pageViewId: '0bc9de63-9407-4e42-9dc8-7637bc948dce',
+    kind: 'click_intent', target: btn('pay'), probability: 0.8, clicked: false, leadMs: 0
+  };
+  assert.ok(validEvent(base));
+  assert.ok(validEvent({ ...base, clickedOther: true, accuracy: 0.4, adjusted: 0.5 }));
+  assert.ok(!validEvent({ ...base, clicked: true, clickedOther: true }));
+  assert.ok(!validEvent({ ...base, accuracy: 1.2 }));
+  assert.ok(!validEvent({ ...base, adjusted: 'high' }));
+});
+
+test('help outcomes compare offered visitors with the held-out control group', async () => {
+  const { helpOutcomeReport } = await import('../analytics/signals.js');
+  const outcome = (offer, result, durationMs = 1000) => ({ kind: 'help_outcome', trigger: 'frustrated', offer, outcome: result, durationMs });
+  const events = [
+    ...Array.from({ length: 6 }, () => outcome('accepted', 'progressed', 2000)),
+    outcome('accepted', 'stuck'),
+    outcome('dismissed', 'progressed', 4000), outcome('dismissed', 'left'),
+    ...Array.from({ length: 4 }, () => outcome('held_out', 'progressed')),
+    ...Array.from({ length: 6 }, () => outcome('held_out', 'timeout'))
+  ];
+  const report = helpOutcomeReport(events);
+  const accepted = report.rows.find(row => row.offer === 'accepted');
+  assert.equal(accepted.progressRate, 6 / 7);
+  assert.equal(accepted.meanTimeToProgressMs, 2000);
+  assert.equal(report.offeredRate, 7 / 9);
+  assert.equal(report.heldOutRate, 0.4);
+  assert.ok(Math.abs(report.lift - (7 / 9 - 0.4)) < 1e-9);
+  // Too few held-out outcomes: no comparison.
+  assert.equal(helpOutcomeReport(events.slice(0, 13)).lift, null);
+});
+
+test('validates help outcomes, held-out offers and the mood input', () => {
+  const envelope = { id: '6f1c2b8e-7a4d-4f2e-9b1a-3c5d7e9f1a2b', time: 1, page: 'home', pageViewId: '0bc9de63-9407-4e42-9dc8-7637bc948dce' };
+  assert.ok(validEvent({ ...envelope, kind: 'help_outcome', trigger: 'error', offer: 'held_out', outcome: 'progressed', durationMs: 5 }));
+  assert.ok(!validEvent({ ...envelope, kind: 'help_outcome', trigger: 'frustrated', offer: 'maybe', outcome: 'progressed', durationMs: 5 }));
+  assert.ok(!validEvent({ ...envelope, kind: 'help_outcome', trigger: 'frustrated', offer: 'accepted', outcome: 'done', durationMs: 5 }));
+  assert.ok(validEvent({ ...envelope, kind: 'help', state: 'held_out', trigger: 'rage' }));
+  assert.ok(validEvent({ ...envelope, kind: 'mood', mood: 'frustrated', score: 0.7, trigger: 'error', input: 'keyboard' }));
+  assert.ok(!validEvent({ ...envelope, kind: 'mood', mood: 'frustrated', score: 0.7, input: 'voice' }));
+});
+
+test('mood coverage counts views and moods per input', async () => {
+  const { moodSummary } = await import('../analytics/mood-analytics.js');
+  const { coverage } = moodSummary([
+    { kind: 'pointer', pageViewId: 'a', pointer: 'mouse' },
+    { kind: 'mood', pageViewId: 'a', mood: 'frustrated', input: 'pointer' },
+    { kind: 'click', pageViewId: 'b', pointer: 'touch' },
+    { kind: 'focus', pageViewId: 'c', input: 'keyboard' },
+    { kind: 'focus', pageViewId: 'd', input: 'keyboard' }
+  ]);
+  assert.deepEqual(coverage, [
+    { input: 'pointer', views: 1, moods: 1, per100: 100 },
+    { input: 'touch', views: 1, moods: 0, per100: 0 },
+    { input: 'keyboard', views: 2, moods: 0, per100: 0 }
   ]);
 });

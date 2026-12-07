@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/assets/oculus-banner.svg" alt="Oculus: see every interaction" width="100%">
+</p>
+
 # Oculus
 
 Oculus is a frontend SDK for website interaction analytics. One script (`<script src="oculus.min.js">`) records how people use a page: pointer, touch, scroll, focus, forms, visibility, replay and optional behavioural states (mood recognition). It does not record what they type. Capture starts only when you call `start()`, typically after cookie consent.

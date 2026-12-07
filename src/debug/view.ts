@@ -41,10 +41,15 @@ export interface DebugView {
   readonly enabled: boolean;
 }
 
-export function createDebugView(root: ShadowRoot | HTMLElement, { stats, mood }: {
+/** The visitor's click prediction record, from `Oculus.intentAccuracy()`. */
+export interface VisitorAccuracy { accuracy: number; mean: number; n: number; adjust(probability: number): number }
+
+export function createDebugView(root: ShadowRoot | HTMLElement, { stats, mood, accuracy = () => null }: {
   stats: () => ViewStats;
   /** Latest local mood reading; the panel owns the reader. */
   mood: () => MoodReading | null;
+  /** This visitor's prediction record, to show probabilities fitted to them. */
+  accuracy?: () => VisitorAccuracy | null;
 }): DebugView {
   let enabled = false;
   let controller: AbortController | undefined;
@@ -162,14 +167,16 @@ export function createDebugView(root: ShadowRoot | HTMLElement, { stats, mood }:
     for (const item of list) c.strokeRect(item.rect.x + .5, item.rect.y + .5, item.rect.width - 1, item.rect.height - 1);
     c.setLineDash([]);
 
-    // Most likely targets, with their probability and strongest factor.
+    // Most likely targets, with their probability (and, once this visitor has a record, the fitted one) and strongest factor.
+    const visitor = accuracy();
+    const fitted = (p: number) => visitor && visitor.n >= 1 ? ' → ' + pct(visitor.adjust(p)) + ' you' : '';
     for (const item of result.ranked.filter((entry, index) => index < 3 && entry.probability >= 0.05)) {
       const rect = list.find(candidate => candidate.id === item.id)!.rect;
       const strength = Math.min(1, item.probability * 1.4);
       stroke(() => { c.beginPath(); c.rect(rect.x - 3, rect.y - 3, rect.width + 6, rect.height + 6); }, `rgba(200,255,0,${0.35 + strength * 0.65})`, 1 + strength * 3);
       const top = Object.entries(item.factors).sort((a, b) => b[1] - a[1])[0];
       tag(rect.x - 3, rect.y - 6, [
-        `${oculusLabel(item.id, auto).label} · ${pct(item.probability)}${item.disabled ? ' · DISABLED' : ''}`,
+        `${oculusLabel(item.id, auto).label} · ${pct(item.probability)}${fitted(item.probability)}${item.disabled ? ' · DISABLED' : ''}`,
         `click intent · ${top[0]} ${fixed(top[1])}`
       ], item.disabled ? '#ffb000' : ACCENT);
     }
@@ -242,6 +249,14 @@ export function createDebugView(root: ShadowRoot | HTMLElement, { stats, mood }:
   const row = (label: string, value: string, tone?: string) =>
     `<div><dt>${label}</dt><dd${tone ? ` style="color:${tone}"` : ''}>${value}</dd></div>`;
 
+  function visitorRow(): string {
+    const visitor = accuracy();
+    if (!visitor) return 'tracker not found';
+    if (visitor.n < 0.5) return 'no resolved predictions yet (needs clickIntent)';
+    const trend = visitor.accuracy >= visitor.mean ? '▲ more predictable' : '▼ less predictable';
+    return `${pct(visitor.accuracy)} right · model said ${pct(visitor.mean)} · ${trend} (n ${visitor.n.toFixed(1)})`;
+  }
+
   function renderHud(now: number, motion: Motion | null, result: ClickPrediction<Element>, inView: number, reading: MoodReading | null) {
     const s = stats();
     const depth = Math.max(0, scrollY / Math.max(1, document.documentElement.scrollHeight - innerHeight));
@@ -269,6 +284,7 @@ export function createDebugView(root: ShadowRoot | HTMLElement, { stats, mood }:
         ${row('Top targets', top)}
         ${row('No click', pct(result.none))}
         ${row('Accuracy (300 ms)', t.clicks ? `${t.top1}/${t.clicks} top-1 · ${pct(t.probabilitySum / t.clicks)} avg p` : 'click to score')}
+        ${row('This visitor', visitorRow())}
         ${row('Last click', lastClick ? (scored ? (scored.hit ? 'predicted ✓' : 'missed ✗') + ' · p ' + pct(scored.assigned) : 'too early to score') : '—')}
         <h3>Under cursor</h3>
         ${row('Target', under ? escapeHtml(under.label) : '—')}

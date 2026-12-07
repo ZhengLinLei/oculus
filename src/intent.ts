@@ -140,3 +140,66 @@ export function predictionTracker<Id>({ leadMs = 300, keepMs = 2000 } = {}) {
     }
   };
 }
+
+/**
+ * How well the predictor has done for one visitor: decayed counts of resolved predictions (`n`), of those that
+ * came true (`hits`) and the sum of the probabilities it gave them (`expected`). Recent outcomes weigh more.
+ */
+export interface IntentCalibration { n: number; hits: number; expected: number }
+
+/** Pseudo-observations of the prior: a new visitor is assumed to match the model until outcomes say otherwise. */
+const CALIBRATION_PRIOR = 3;
+/** Weight kept by older outcomes at each new one (about the last 20 predictions matter). */
+const CALIBRATION_DECAY = 0.95;
+const DEFAULT_MEAN = 0.7;
+
+
+export const newCalibration = (): IntentCalibration => ({ n: 0, hits: 0, expected: 0 });
+
+/**
+ * Records a resolved prediction: `hit` when the visitor clicked the predicted control, a miss when they clicked
+ * something else. Predictions the visitor did not act on at all are not evidence and should not be recorded.
+ */
+export function updateCalibration(state: IntentCalibration, probability: number, hit: boolean,
+  decay = CALIBRATION_DECAY): IntentCalibration {
+  return {
+    n: state.n * decay + 1,
+    hits: state.hits * decay + (hit ? 1 : 0),
+    expected: state.expected * decay + probability
+  };
+}
+
+/**
+ * The visitor's accuracy (share of predictions that came true, smoothed toward the model's own mean) and the
+ * model's mean probability over the same predictions. Equal values mean the model is calibrated for this visitor.
+ */
+export function calibrationAccuracy(state: IntentCalibration): { accuracy: number; mean: number; n: number } {
+  const mean = state.n > 0 ? state.expected / state.n : DEFAULT_MEAN;
+  return { accuracy: (state.hits + CALIBRATION_PRIOR * mean) / (state.n + CALIBRATION_PRIOR), mean, n: state.n };
+}
+
+/**
+ * The probability adjusted to this visitor, scaled by how their accuracy compares with what the model expected
+ * (`ratio = accuracy / mean`). Below 1 the probability shrinks in proportion: the model said 80 %, this visitor
+ * follows predictions 70 % of the time where the model expected 98 %, so 80 % × 0.71 ≈ 57 %. Above 1 the
+ * remaining doubt shrinks instead, so the result stays below 100 %. Going to the predicted control raises it,
+ * going elsewhere lowers it.
+ */
+export function adjustProbability(probability: number, state: IntentCalibration): number {
+  const { accuracy, mean } = calibrationAccuracy(state);
+  const p = Math.min(1, Math.max(0, probability));
+  const ratio = accuracy / Math.max(0.01, mean);
+  return ratio <= 1 ? p * ratio : 1 - (1 - p) / ratio;
+}
+
+/** Parses a stored calibration, or returns undefined when it is missing or malformed. */
+export function parseCalibration(text: string | null): IntentCalibration | undefined {
+  try {
+    const value = JSON.parse(text ?? '');
+    const valid = [value?.n, value?.hits, value?.expected].every(item => Number.isFinite(item) && item >= 0) &&
+      value.hits <= value.n + 1e-9 && value.expected <= value.n + 1e-9;
+    return valid ? { n: value.n, hits: value.hits, expected: value.expected } : undefined;
+  } catch {
+    return undefined;
+  }
+}

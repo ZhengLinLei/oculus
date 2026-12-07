@@ -71,7 +71,10 @@ Remove `eventToken` when a same-origin proxy adds the scoped ingest credential. 
 | `inspectAutoTargets(root?, options?)` | List the targets `autoCapture` would derive under `root`, with how each ID was derived (`testid`, `id`, `name`, `text`, `path`) and a `duplicate` flag. Run it in development to review IDs before enabling capture. |
 | `routeLabel(pathname)` | The default route label: `/orders/7c9e…/items/42` becomes `/orders/:id/items/:id`. |
 | `history(cursor?)`, `capabilities()` | Load paginated sessions or inspect the supported ingest versions and apply the advertised batch limit. |
-| `trackHelp(state, trigger, target?)` | Report what a visitor did with a help offer (`shown`, `accepted`, `dismissed`) and the mood or fast signal that opened it. The [help component](help.md) calls this for you. |
+| `intentAccuracy()` | This visitor's click prediction record: `accuracy`, the model's `mean` probability, the decayed count `n`, and `adjust(p)` to fit any model probability to them. |
+| `trackHelp(state, trigger, target?)` | Report what a visitor did with a help offer (`shown`, `accepted`, `dismissed`, or `held_out` for the control group) and the mood or fast signal that opened it. The [help component](help.md) calls this for you. |
+| `trackHelpOutcome(offer, outcome, trigger, durationMs, target?)` | Report what followed an offer: `progressed`, `stuck`, `left` or `timeout`. See [does it help?](help.md#does-it-help). |
+| `onSignal(listener)` | Observe derived signals (`dead_click`, `error_click`, `rage_tap`, `tap_miss`, `zoom`) as they happen, for example to feed your own mood reader. Returns a function that stops observing. The tracker's mood capture already uses them. |
 | `inspect()` | The tracker's live state for developer tools: started, page, visitor and session IDs, endpoint, pending events, mood consent, whether Global Privacy Control blocks capture, and enabled features. No event payloads. |
 | `onBatch(listener)` | Observe each outgoing batch body (JSON) before it is sent. Returns a function that stops observing. Like the `inspectBatch` option, but attachable at any time and by several tools. |
 | `Oculus.latest()` | The most recently created tracker, so script-tag tools such as the [debug addon](debug.md) can find it without a reference. |
@@ -88,13 +91,14 @@ These events are computed in the browser from interaction timing. They never car
 | AFK | `idle` with `durationMs` after `idleMs` without pointer, key, scroll or touch input while the page is visible. Reported when input resumes or the view ends. |
 | Dead click | A click on a link, button, control or `cursor: pointer` element (form fields excluded) followed for one second by no DOM change outside the root element, no focus move, input, change, submit, scroll, navigation or window blur. |
 | Error click | A script error or unhandled rejection within that second. |
-| Click prediction | With `clickIntent`, every 100 ms the predictor scores annotated and automatically captured controls in view. A prediction of at least 50 % is reported once it resolves: `clicked: true` with `leadMs` when the click comes within 1.5 s, otherwise `false`. Each control has a two-second cooldown. The predictor is the same one the [debug view](debug.md) draws. |
+| Click prediction | With `clickIntent`, every 100 ms the predictor scores annotated and automatically captured controls in view. A prediction of at least 50 % is reported once it resolves: `clicked: true` with `leadMs` when the click comes within 1.5 s, otherwise `false`. Each control has a two-second cooldown. Clicking another control first sets `clickedOther`. The predictor is the same one the [debug view](debug.md) draws. |
+| Per-visitor accuracy | Each resolved prediction updates the visitor's record on the device: a click on the predicted control raises it, a click on something else lowers it, no click leaves it as it was. Recent outcomes weigh more (decay 0.95, about the last 20). `click_intent` carries `accuracy` (the record before this prediction) and `adjusted`, the probability fitted to the visitor: scaled by accuracy ÷ the model's mean probability, so 80 % for a visitor at 70 % where the model expected 98 % becomes about 57 %. Stored in localStorage (`oculus.intent.v1`) and cleared by `reset()`. |
 | Form fields | One `form_field` per field visit: `field` (from `oculus-field`, `name` or `id`, else `field-N`), time in the field, `corrections` (delete operations), `invalid` and `filled`. |
 | Rage tap | Three or more touch taps within 700 ms and 32 px, reported once when the burst ends. |
 | Missed tap | A touch tap on nothing interactive within 24 px of a control, reported with that control and the distance. |
 | Zoom | A pinch-zoom that changes the visual viewport scale by at least 0.05, reported after 400 ms of settling. Frequent zooms suggest text or targets that are too small. |
 
-The classic script and the ES module also export the predictor functions (`kinematics`, `predictPoint`, `clickProbabilities`, `predictionTracker`) for your own UI.
+The classic script and the ES module also export the predictor functions (`kinematics`, `predictPoint`, `clickProbabilities`, `predictionTracker`) and the per-visitor calibration (`newCalibration`, `updateCalibration`, `calibrationAccuracy`, `adjustProbability`) for your own UI.
 
 ## Automatic capture
 

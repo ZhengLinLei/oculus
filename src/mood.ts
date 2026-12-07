@@ -1,6 +1,8 @@
-import type { FastKind } from '../contracts/index.js';
+import type { FastKind, MoodInput } from '../contracts/index.js';
 
-export type { FastKind } from '../contracts/index.js';
+export type { FastKind, MoodInput } from '../contracts/index.js';
+/** Signals the SDK derives elsewhere (see `InsightCapture`) that the mood engine also weighs. */
+export type MoodSignal = 'dead_click' | 'error_click' | 'rage_tap' | 'tap_miss' | 'zoom';
 export type MoodName = 'frustrated' | 'confused' | 'lost' | 'away';
 type ClassName = 'none' | 'lost' | 'confused' | 'frustrated';
 
@@ -22,6 +24,8 @@ export interface MoodReading {
   scores: { lost: number; confused: number; away: number; frustrated: number };
   fast: number;
   fastKind: FastKind | null;
+  /** The most recent kind of input: pointer (mouse or pen), touch or keyboard. Null before any input. */
+  input: MoodInput | null;
   /** Client pixels, and 0..1 relative to the observed scope. */
   pointer: { x: number; y: number; nx: number; ny: number } | null;
   /** The element last pressed (within 2 s) or under the pointer. */
@@ -34,9 +38,17 @@ export type MoodClassifier = (features: Record<string, number>) => Partial<Recor
 /** Positions, timings and element facts only. Observations never carry text values or key contents. */
 export type MoodObservation =
   | { type: 'move'; time: number; x: number; y: number; target?: MoodTarget | null }
-  | { type: 'press'; time: number; x: number; y: number; target: MoodTarget | null; interactive: boolean }
+  | { type: 'press'; time: number; x: number; y: number; target: MoodTarget | null; interactive: boolean; touch?: boolean }
   | { type: 'scroll'; time: number; dy: number }
-  | { type: 'key'; time: number; deletion: boolean; invalidField: boolean }
+  /**
+   * A key category, never the key itself: `deletion` (Backspace/Delete), `activation` (Enter or Space on a control,
+   * with that control as `target`) and `escape`.
+   */
+  | { type: 'key'; time: number; deletion: boolean; invalidField: boolean; activation?: boolean; escape?: boolean; target?: MoodTarget | null }
+  /** Keyboard focus moved to `target` with Tab (`backward` for Shift+Tab). */
+  | { type: 'focus'; time: number; target: MoodTarget | null; backward: boolean }
+  /** A signal the SDK derived: a dead or error click, a rage or missed tap, a pinch-zoom. */
+  | { type: 'signal'; time: number; signal: MoodSignal }
   | { type: 'progress'; time: number }
   | { type: 'visibility'; time: number; hidden: boolean }
   | { type: 'leave'; time: number }
@@ -86,6 +98,8 @@ const angleBetween = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.
 const sameTarget = (a: MoodTarget | null, b: MoodTarget | null) => !!a && !!b && a.tag === b.tag && a.label === b.label &&
   a.rect.x === b.rect.x && a.rect.y === b.rect.y;
 const round = (value: number, places = 3) => Math.round(value * 10 ** places) / 10 ** places;
+/** Keyboard focus has no position to compare, so the same control is the same tag and label. */
+const sameFocus = (a: MoodTarget | null, b: MoodTarget | null) => !!a && !!b && a.tag === b.tag && a.label === b.label;
 
 /**
  * Built-in, transparent class strengths. Each mood is a saturating weighted sum of named features,
@@ -94,13 +108,18 @@ const round = (value: number, places = 3) => Math.round(value * 10 ** places) / 
 export function defaultMoodClassifier(f: Record<string, number>): Record<ClassName, number> {
   const frustrated = saturate(
     0.55 * f.disabledPresses + 0.35 * Math.max(0, f.pressesSameSpot - 2) + 0.25 * f.pressesOnNothing +
-    0.4 * f.nearMisses + 0.15 * Math.max(0, f.deletes - 3) + 0.3 * f.invalidRetypes + 0.8 * f.shake);
+    0.4 * f.nearMisses + 0.15 * Math.max(0, f.deletes - 3) + 0.3 * f.invalidRetypes + 0.8 * f.shake +
+    // Clicks that did nothing, taps that missed, and the same key pressed on a control that does not respond.
+    0.45 * (f.deadClicks ?? 0) + 0.4 * (f.tapMisses ?? 0) + 0.35 * Math.max(0, (f.keyRepeats ?? 0) - 2));
   const confused = saturate(
-    0.9 * Math.max(0, f.circling - 0.5) + 0.5 * Math.max(0, (f.hoverMs - 1500) / 1000) + 0.45 * f.turnBacks);
+    0.9 * Math.max(0, f.circling - 0.5) + 0.5 * Math.max(0, (f.hoverMs - 1500) / 1000) + 0.45 * f.turnBacks +
+    // Zooming in to read, backing out with Escape, and tabbing back and forth.
+    0.3 * (f.zooms ?? 0) + 0.3 * (f.escapes ?? 0) + 0.3 * (f.focusReversals ?? 0));
   // Searching (revisits, scroll reversals, opening section after section) is amplified by a lack of
   // progress; a long pause alone, such as reading, is not lost.
   const stall = clamp((f.msSinceProgress - 20_000) / 40_000);
-  const lost = saturate((0.3 * f.revisits + 0.35 * f.scrollReversals + 0.35 * Math.max(0, f.sectionsOpened - 1)) * (0.6 + 0.8 * stall));
+  const lost = saturate((0.3 * f.revisits + 0.35 * f.scrollReversals + 0.35 * Math.max(0, f.sectionsOpened - 1) +
+    0.3 * (f.focusRevisits ?? 0)) * (0.6 + 0.8 * stall));
   return { none: 1 - Math.max(frustrated, confused, lost), frustrated, confused, lost };
 }
 
@@ -114,7 +133,10 @@ export class MoodEngine {
   private moves: Move[] = [];
   private presses: Press[] = [];
   private scrolls: { time: number; dy: number }[] = [];
-  private keys: { time: number; deletion: boolean; invalidField: boolean }[] = [];
+  private keys: { time: number; deletion: boolean; invalidField: boolean; activation: boolean; escape: boolean; target: MoodTarget | null }[] = [];
+  private focuses: { time: number; target: MoodTarget | null; backward: boolean }[] = [];
+  private signals: { time: number; signal: MoodSignal }[] = [];
+  private input: MoodInput | null = null;
   private progress: number[] = [];
   private firstTime?: number;
   private lastProgress?: number;
@@ -142,15 +164,29 @@ export class MoodEngine {
       case 'move':
         this.moves.push({ time, x: observation.x, y: observation.y, target: observation.target ?? null });
         this.leftAt = undefined;
+        this.input = 'pointer';
         break;
       case 'press':
         this.presses.push(observation);
+        this.input = observation.touch ? 'touch' : 'pointer';
         break;
       case 'scroll':
         if (observation.dy) this.scrolls.push({ time, dy: observation.dy });
         break;
       case 'key':
-        this.keys.push({ time, deletion: observation.deletion, invalidField: observation.invalidField });
+        this.keys.push({
+          time, deletion: observation.deletion, invalidField: observation.invalidField, activation: !!observation.activation,
+          escape: !!observation.escape, target: observation.target ?? null
+        });
+        if (observation.activation || observation.escape) this.input = 'keyboard';
+        break;
+      case 'focus':
+        this.focuses.push({ time, target: observation.target, backward: observation.backward });
+        this.input = 'keyboard';
+        break;
+      case 'signal':
+        this.signals.push({ time, signal: observation.signal });
+        if (observation.signal === 'rage_tap' || observation.signal === 'tap_miss') this.input = 'touch';
         break;
       case 'progress':
         this.lastProgress = time;
@@ -174,7 +210,7 @@ export class MoodEngine {
     const features = this.features(now);
     const model = this.classify(features);
     const fastScores: Record<FastKind, number> = {
-      shake: features.shake, orbit: features.orbit, rage: features.rage, disabled: features.disabledFast
+      shake: features.shake, orbit: features.orbit, rage: features.rage, disabled: features.disabledFast, error: features.errorFast
     };
     let fastKind: FastKind | null = null;
     let fast = 0;
@@ -186,7 +222,7 @@ export class MoodEngine {
       lost: round(model.lost),
       confused: round(Math.max(model.confused, fastScores.orbit)),
       away: round(this.awayScore(now, features)),
-      frustrated: round(Math.max(model.frustrated, fastScores.shake, fastScores.rage, fastScores.disabled))
+      frustrated: round(Math.max(model.frustrated, fastScores.shake, fastScores.rage, fastScores.disabled, fastScores.error))
     };
     const mood = this.selectMood(now, scores);
     const dominant = mood ?? (['frustrated', 'confused', 'lost'] as const)
@@ -195,7 +231,7 @@ export class MoodEngine {
     const last = this.moves.at(-1);
     return {
       time: now, mood, score: scores[dominant], reaction: round(reaction), scores,
-      fast: round(fast), fastKind,
+      fast: round(fast), fastKind, input: this.input,
       pointer: last ? { x: last.x, y: last.y, ...this.normalize(last.x, last.y) } : null,
       target: this.currentTarget(now), features
     };
@@ -212,6 +248,8 @@ export class MoodEngine {
     this.presses = keep(this.presses);
     this.scrolls = keep(this.scrolls);
     this.keys = keep(this.keys);
+    this.focuses = keep(this.focuses);
+    this.signals = keep(this.signals);
     this.progress = this.progress.filter(time => time >= oldest);
   }
 
@@ -416,7 +454,48 @@ export class MoodEngine {
         recentPresses.filter(other => Math.hypot(other.x - press.x, other.y - press.y) <= 40).length);
     }
     // Four or more presses on one spot within 1.2 s; triple clicks to select text stay below.
-    const rage = pressesSameSpot >= 4 ? Math.min(1, 0.6 + 0.15 * (pressesSameSpot - 3)) : 0;
+    const pointerRage = pressesSameSpot >= 4 ? Math.min(1, 0.6 + 0.15 * (pressesSameSpot - 3)) : 0;
+
+    // Signals derived by the SDK. A rage tap is already a burst of three or more taps; an error after a click is
+    // strong evidence on its own.
+    let deadClicks = 0;
+    let tapMisses = 0;
+    let zooms = 0;
+    let rageTapRecent = 0;
+    let errorRecent = 0;
+    for (const { time, signal } of this.signals) {
+      const age = now - time;
+      if (signal === 'dead_click') deadClicks += decay(age, 4000);
+      if (signal === 'tap_miss') tapMisses += decay(age, 3000);
+      if (signal === 'zoom') zooms += decay(age, 6000);
+      if (signal === 'rage_tap' && age <= 1500) rageTapRecent++;
+      if (signal === 'error_click' && age <= 3000) errorRecent++;
+    }
+    const tapRage = rageTapRecent ? Math.min(1, 0.65 + 0.15 * (rageTapRecent - 1)) : 0;
+    const errorFast = errorRecent ? Math.min(1, 0.55 + 0.2 * (errorRecent - 1)) : 0;
+
+    // Keyboard: the same activation key on one control again and again (keyboard rage), Escape, Tab direction
+    // changes, and coming back by Tab to a control already passed without activating anything in between.
+    const recentActivations = this.keys.filter(key => key.activation && now - key.time <= 1200);
+    let keyRepeats = 0;
+    for (const key of recentActivations) {
+      keyRepeats = Math.max(keyRepeats, recentActivations.filter(other => sameFocus(other.target, key.target)).length);
+    }
+    const keyRage = keyRepeats >= 4 ? Math.min(1, 0.6 + 0.15 * (keyRepeats - 3)) : 0;
+    let escapes = 0;
+    for (const key of this.keys) if (key.escape) escapes += decay(now - key.time, 3000);
+    let focusReversals = 0;
+    let focusRevisits = 0;
+    for (const [index, focus] of this.focuses.entries()) {
+      const previous = this.focuses[index - 1];
+      if (previous && previous.backward !== focus.backward && focus.time - previous.time <= 2000) focusReversals += decay(now - focus.time, 4000);
+      let earlier = index - 1;
+      while (earlier >= 0 && !sameFocus(this.focuses[earlier].target, focus.target)) earlier--;
+      if (earlier < 0 || index - earlier < 3) continue;
+      const activated = this.keys.some(key => key.activation && key.time >= this.focuses[earlier].time && key.time <= focus.time);
+      if (!activated) focusRevisits += decay(now - focus.time, 5000);
+    }
+    const rage = Math.max(pointerRage, tapRage, keyRage);
     const disabledFast = disabledRecent ? Math.min(1, 0.4 + 0.25 * (disabledRecent - 1)) : 0;
 
     let deletes = 0;
@@ -433,6 +512,8 @@ export class MoodEngine {
       turnBacks: round(turnBacks), revisits: round(revisits), pressesSameSpot, pressesOnNothing: round(pressesOnNothing),
       disabledPresses: round(disabledPresses), disabledFast: round(disabledFast), rage: round(rage), nearMisses: round(nearMisses),
       sectionsOpened: round(sectionsOpened), scrollReversals: round(scrollReversals), deletes: round(deletes),
+      deadClicks: round(deadClicks), errorFast: round(errorFast), tapMisses: round(tapMisses), zooms: round(zooms),
+      keyRepeats, escapes: round(escapes), focusReversals: round(focusReversals), focusRevisits: round(focusRevisits),
       invalidRetypes: round(invalidRetypes), msSinceProgress: Math.round(now - progressFrom),
       idleMs: Math.round(now - (this.lastActivity ?? this.firstTime ?? now)),
       paceRatio: round(speed / this.baselineSpeed), hidden: Number(this.hidden), outside: Number(this.leftAt !== undefined)

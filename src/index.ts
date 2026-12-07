@@ -1,10 +1,14 @@
-import { fastKinds, isLabel, isSamplingRate, moodNames, targetKinds, validBusinessEvent } from '../contracts/index.js';
-import type { FastKind as FastKindName, PropertyValue, ReportedMood, SectionPosition, SessionHistory, Target } from '../contracts/index.js';
+import { fastKinds, helpOffers, helpOutcomes, isLabel, isSamplingRate, moodNames, targetKinds, validBusinessEvent } from '../contracts/index.js';
+import type { FastKind as FastKindName, HelpOffer, HelpOutcome, PropertyValue, ReportedMood, SectionPosition, SessionHistory, Target } from '../contracts/index.js';
 import { AutoCapture, routeLabel, watchLocation } from './auto-capture.js';
 import { DomReplayCapture } from './capture/dom-replay.js';
 import { FormCapture } from './capture/forms.js';
 import { HealthCapture } from './capture/health.js';
 import { InsightCapture } from './capture/insight.js';
+import type { MoodSignal } from './mood.js';
+
+const MOOD_SIGNALS = ['dead_click', 'error_click', 'rage_tap', 'tap_miss', 'zoom'] as const;
+import { adjustProbability, calibrationAccuracy } from './intent.js';
 import { KeyboardCapture } from './capture/keyboard.js';
 import { MoodCapture } from './capture/mood.js';
 import { PointerCapture } from './capture/pointer.js';
@@ -77,6 +81,7 @@ export class Oculus {
   private readonly viewport: ViewportCapture;
   private readonly health: HealthCapture;
   private readonly insight: InsightCapture;
+  private readonly signalListeners = new Set<(signal: MoodSignal) => void>();
   private navigationReported = false;
   private hiddenAt?: number;
   private readonly mood?: MoodCapture;
@@ -119,8 +124,11 @@ export class Oculus {
     this.domReplay = new DomReplayCapture(context);
     this.viewport = new ViewportCapture(context);
     this.health = new HealthCapture(context);
-    this.insight = new InsightCapture(context);
-    if (settings.mood) this.mood = new MoodCapture(context, settings.mood === true ? {} : settings.mood);
+    this.insight = new InsightCapture(context, 'oculus.intent.v1' + suffix);
+    if (settings.mood) {
+      this.mood = new MoodCapture(context, settings.mood === true ? {} : settings.mood);
+      this.signalListeners.add(signal => this.mood?.signal(signal));
+    }
   }
 
   /**
@@ -208,6 +216,7 @@ export class Oculus {
   reset(): void {
     this.stop();
     this.identity.clear();
+    this.insight.clearCalibration();
     this.moodConsent = false;
   }
 
@@ -231,13 +240,28 @@ export class Oculus {
   }
 
   /** Records what happened to an offer of help, e.g. from `oculus/help`. `trigger` is the mood or fast signal behind it. */
-  trackHelp(state: 'shown' | 'accepted' | 'dismissed', trigger: ReportedMood | FastKindName, target?: Target): void {
+  trackHelp(state: 'shown' | 'accepted' | 'dismissed' | 'held_out', trigger: ReportedMood | FastKindName, target?: Target): void {
     checkTarget(target);
-    if (!['shown', 'accepted', 'dismissed'].includes(state) ||
+    if (!['shown', 'accepted', 'dismissed', 'held_out'].includes(state) ||
         !(moodNames as readonly string[]).includes(trigger) && !(fastKinds as readonly string[]).includes(trigger)) {
       throw new TypeError('Invalid help event');
     }
     this.emit({ kind: 'help', state, trigger }, target);
+  }
+
+  /**
+   * Report what followed a help offer: `offer` is what the visitor did with it (`accepted`, `dismissed`, `ignored`,
+   * or `held_out` for the control group that saw none) and `outcome` what happened next (`progressed`, `stuck`,
+   * `left`, `timeout`). The [help component](../docs/help.md) calls this for you.
+   */
+  trackHelpOutcome(offer: HelpOffer, outcome: HelpOutcome, trigger: ReportedMood | FastKindName, durationMs: number, target?: Target): void {
+    checkTarget(target);
+    if (!(helpOffers as readonly string[]).includes(offer) || !(helpOutcomes as readonly string[]).includes(outcome) ||
+        !(moodNames as readonly string[]).includes(trigger) && !(fastKinds as readonly string[]).includes(trigger) ||
+        !Number.isSafeInteger(durationMs) || durationMs < 0) {
+      throw new TypeError('Invalid help outcome');
+    }
+    this.emit({ kind: 'help_outcome', offer, outcome, trigger, durationMs }, target);
   }
 
   trackEvent(name: string, properties: Record<string, PropertyValue> = {}, target?: Target): void {
@@ -318,6 +342,27 @@ export class Oculus {
     this.queue.save();
   }
 
+  /**
+   * How reliable click prediction (`clickIntent`) has been for this visitor: `accuracy` is the share of predictions
+   * that came true (smoothed), `mean` the probability the model gave them, and `n` the (decayed) number of resolved
+   * predictions. `adjust(p)` turns a model probability into one fitted to this visitor. Stored per visitor in
+   * localStorage and cleared by `reset()`.
+   */
+  intentAccuracy(): { accuracy: number; mean: number; n: number; adjust(probability: number): number } {
+    const state = this.insight.intentCalibration();
+    return { ...calibrationAccuracy(state), adjust: probability => adjustProbability(probability, state) };
+  }
+
+  /**
+   * Observes derived signals (`dead_click`, `error_click`, `rage_tap`, `tap_miss`, `zoom`) as capture produces them,
+   * for example to feed your own mood reader with `reader.push({ type: 'signal', signal, time: performance.now() })`.
+   * The SDK's own mood capture and the help component already do this. Returns a function that stops observing.
+   */
+  onSignal(listener: (signal: MoodSignal) => void): () => void {
+    this.signalListeners.add(listener);
+    return () => { this.signalListeners.delete(listener); };
+  }
+
   /** A snapshot of the tracker's state for debugging. */
   inspect(): OculusInspection {
     const session = this.listeners ? this.identity.frameSession() : undefined;
@@ -350,6 +395,16 @@ export class Oculus {
 
   private emit(signal: Signal, target?: Target, section?: SectionPosition): void {
     if (!this.listeners || this.scope.excludesId(target?.id) || this.scope.excludesId(section?.id)) return;
+    // Derived signals also feed mood recognition, whether or not this session is sampled for delivery.
+    if ((MOOD_SIGNALS as readonly string[]).includes(signal.kind)) {
+      for (const listener of this.signalListeners) {
+        try {
+          listener(signal.kind as MoodSignal);
+        } catch {
+          // A listener must not stop capture.
+        }
+      }
+    }
     let sampleRate: number | undefined;
     if (signal.kind === 'pointer') {
       const rates = this.settings.targetPointerRates;
@@ -441,8 +496,8 @@ export { bindReactRouter, bindVueRouter, componentAttributes } from './adapters.
 export { bindFrameSession, requestFrameSession } from './frames.js';
 export type { FrameSession } from './frames.js';
 export { MoodEngine, MOOD_ALERT, MOOD_REACTION_START, defaultMoodClassifier } from './mood.js';
-export type { FastKind, MoodClassifier, MoodEngineOptions, MoodName, MoodObservation, MoodReading, MoodTarget } from './mood.js';
+export type { FastKind, MoodClassifier, MoodInput, MoodSignal, MoodEngineOptions, MoodName, MoodObservation, MoodReading, MoodTarget } from './mood.js';
 export { createMoodReader } from './mood-reader.js';
-export { clickProbabilities, kinematics, predictPoint, predictionTracker } from './intent.js';
-export type { Candidate, ClickPrediction, Factors, Motion, RankedTarget, Rect, Sample } from './intent.js';
+export { adjustProbability, calibrationAccuracy, clickProbabilities, kinematics, newCalibration, predictPoint, predictionTracker, updateCalibration } from './intent.js';
+export type { Candidate, ClickPrediction, Factors, IntentCalibration, Motion, RankedTarget, Rect, Sample } from './intent.js';
 export type { MoodReader, MoodReaderOptions } from './mood-reader.js';

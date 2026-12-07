@@ -174,7 +174,13 @@ test('the synthetic data includes valid mood events that the dashboard summary a
   assert.equal(summary.timeline.reduce((sum, row) => sum + row.frustrated + row.confused + row.lost, 0), summary.total);
   assert.deepEqual(moodSummary([]), {
     total: 0, byMood: { frustrated: 0, confused: 0, lost: 0 },
-    byTrigger: { shake: 0, orbit: 0, rage: 0, disabled: 0, none: 0 }, topTargets: [], sessionsAffected: 0, timeline: []
+    byTrigger: { shake: 0, orbit: 0, rage: 0, disabled: 0, error: 0, none: 0 },
+    coverage: [
+      { input: 'pointer', views: 0, moods: 0, per100: null },
+      { input: 'touch', views: 0, moods: 0, per100: null },
+      { input: 'keyboard', views: 0, moods: 0, per100: null }
+    ],
+    topTargets: [], sessionsAffected: 0, timeline: []
   });
 });
 
@@ -196,4 +202,50 @@ test('mood states feed friction signals and are attributed to the funnel step re
   assert.deepEqual(rows.map(row => [row.step, row.reached, row.frustrated]),
     [['(before first step)', 2, 0], ['page_view', 2, 0], ['form_start', 2, 1], ['business/purchase', 1, 0]]);
   assert.deepEqual(outcome, { frustrated: { sessions: 1, converted: 0 }, calm: { sessions: 1, converted: 1 } });
+});
+
+test('SDK signals feed mood: an error click is a fast signal, dead clicks and missed taps add frustration, zooms confusion', () => {
+  const error = replay([{ type: 'signal', time: 1000, signal: 'error_click' }], { until: 1500 });
+  const reading = error.readings.at(-1);
+  assert.equal(reading.fastKind, 'error');
+  assert.equal(reading.mood, 'frustrated');
+
+  const dead = replay([1000, 1800, 2600].map(time => ({ type: 'signal', time, signal: 'dead_click' })), { until: 3000 });
+  assert.ok(dead.readings.at(-1).scores.frustrated >= 0.5, 'three dead clicks in a row');
+  const oneDead = replay([{ type: 'signal', time: 1000, signal: 'dead_click' }], { until: 1500 });
+  assert.ok(oneDead.readings.at(-1).scores.frustrated < 0.5, 'one dead click alone is not frustration');
+
+  const rageTap = replay([{ type: 'signal', time: 1000, signal: 'rage_tap' }], { until: 1200 });
+  assert.equal(rageTap.readings.at(-1).fastKind, 'rage');
+  assert.equal(rageTap.readings.at(-1).input, 'touch');
+
+  const zooms = replay([1000, 3000, 5000].map(time => ({ type: 'signal', time, signal: 'zoom' })), { until: 5200 });
+  assert.ok(zooms.readings.at(-1).scores.confused > zooms.readings[0].scores.confused);
+});
+
+test('keyboard users: repeated activation is rage, tabbing back and forth confusion, coming back by Tab lost', () => {
+  const pay = control('Pay');
+  const keys = [0, 250, 500, 750].map(offset => ({ type: 'key', time: 1000 + offset, deletion: false, invalidField: false, activation: true, target: pay }));
+  const rage = replay(keys, { until: 1800 });
+  assert.equal(rage.readings.at(-1).fastKind, 'rage');
+  assert.equal(rage.readings.at(-1).input, 'keyboard');
+
+  const targets = ['Name', 'Email', 'Plan', 'Coupon'].map(label => control(label));
+  const tabs = [];
+  let time = 1000;
+  // Forward through four controls and back, three times, without activating anything.
+  for (let round = 0; round < 3; round++) {
+    for (const target of targets) tabs.push({ type: 'focus', time: time += 400, target, backward: false });
+    for (const target of [...targets].reverse().slice(1)) tabs.push({ type: 'focus', time: time += 400, target, backward: true });
+  }
+  const wandering = replay(tabs, { until: time + 200 }).readings.at(-1);
+  assert.ok(wandering.features.focusReversals > 0);
+  assert.ok(wandering.features.focusRevisits > 0);
+  assert.ok(Math.max(wandering.scores.confused, wandering.scores.lost) >= 0.5, JSON.stringify(wandering.scores));
+
+  // Tabbing straight through a form is not a mood.
+  const straight = targets.map((target, index) => ({ type: 'focus', time: 1000 + index * 600, target, backward: false }));
+  const calm = replay(straight, { until: 4000 }).readings.at(-1);
+  assert.equal(calm.mood, null);
+  assert.equal(calm.input, 'keyboard');
 });
