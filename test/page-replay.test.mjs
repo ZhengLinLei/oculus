@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { movementAnalysis, preparePageReplay, replayAt } from './public/page-replay.js';
+import { movementAnalysis, preparePageReplay, replayAt } from '../demo/public/page-replay.js';
 
 test('seeking backward reconstructs the earlier layout, scrolling, actions and pointer', () => {
   const layout = label => ({ width: 390, height: 700, scrollX: 0, scrollY: 0, blocks: [{ label }] });

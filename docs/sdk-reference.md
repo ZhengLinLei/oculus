@@ -36,6 +36,10 @@ tracker.start('storefront');
 | `diagnostics` | Receives total dropped events, pending events and retry delay after queue changes. |
 | `inspectBatch` | Receives the exact outgoing JSON body for development diagnostics. Use with test data. |
 | `offlineBufferMs` | Maximum age for restoring unsent events from same-tab session storage, up to 24 hours. Capture must restart before restore. The queue is bounded and periodic retries back off up to a minute. |
+| `autoCapture` | Off by default. `true` or `{ ignore, useText, sections, routes }`. Derives targets for unannotated controls and named sections; see [automatic capture](#automatic-capture). |
+| `domReplay` | Off by default. `true` or `{ roots, maskAllText, images, styles, maxSnapshotBytes, maxMutationBytesPerMinute }`. Records a masked, script-free DOM copy for replay; see [DOM replay](session-replay.md#dom-replay). |
+| `mood` | Off by default. `true` or [mood reader options](mood-recognition.md) to report recognized behavioural states as `mood` and `mood_end` events. Capture also requires `consent({ mood: true })`. |
+| `honorGlobalPrivacyControl` | Default `true`: `start()` captures nothing when the browser sends Global Privacy Control. |
 | `credentials`, `eventToken` | Fetch credential mode and optional ingest bearer. Keep history/report/admin credentials off the browser. |
 
 Remove `eventToken` when a same-origin proxy adds the scoped ingest credential. Browser-delivered ingest tokens can be seen by visitors and should only be used as restricted write credentials.
@@ -44,7 +48,10 @@ Remove `eventToken` when a same-origin proxy adds the scoped ingest credential. 
 
 | API | Use |
 | --- | --- |
-| `start(page)`, `stop()` | Enable or disable capture. Stop clears the unsent queue and its optional browser buffer. |
+| `start(page?)`, `stop()` | Enable or disable capture. Stop clears the unsent queue and its optional browser buffer. Without a label, `start()` uses the route label when `autoCapture.routes` is set, otherwise `page`. |
+| `consent({ mood })` | Record the visitor's choice for optional mood recognition. Withdrawing stops it immediately. |
+| `reset()` | Stop capture, discard unsent events and forget the stored visitor and session IDs. The next `start()` uses new IDs. |
+| `createMoodReader(options)`, `MoodEngine` | Use [mood recognition](mood-recognition.md) without telemetry, for example to offer help in the page. |
 | `pageView(page)`, `bindRoutes(tracker, subscribe)` | Tell Oculus when an SPA route has completed. Return the unsubscribe function from your router adapter. |
 | `track(kind, target?)` | Record an application-confirmed account creation or an explicit open. |
 | `trackEvent(name, props, target?)` | Record a business event after validating it against the registry. Numeric values use the units defined by the integrator. |
@@ -55,9 +62,45 @@ Remove `eventToken` when a same-origin proxy adds the scoped ingest credential. 
 | `beginAction(name, target?)`, `finishAction(token, outcome)` | Measure activation to known outcome. Finish when success or error becomes visible. |
 | `confirmedAction(tracker, name, execute, target?)` | Time a promise-based application operation, and propagate the original result or error. Resolve the supplied promise only after confirmation if the operation depends on the server. |
 | `annotate(element, target)` | Assign an Oculus attribute on mount. The returned function restores the previous value on unmount. |
-| `inspectAnnotations(root?)` | Find invalid and duplicate annotations, and targets outside annotated sections. Elements remain local to the inspector. Use **Inspect Oculus annotations** in the demo to locate and highlight each finding. |
+| `inspectAnnotations(root?)` | Find invalid and duplicate annotations, and targets outside annotated sections. Elements remain local to the inspector. The [debug addon](debug.md)'s **Annotations** tab locates and highlights each finding. |
+| `inspectAutoTargets(root?, options?)` | List the targets `autoCapture` would derive under `root`, with how each ID was derived (`testid`, `id`, `name`, `text`, `path`) and a `duplicate` flag. Run it in development to review IDs before enabling capture. |
+| `routeLabel(pathname)` | The default route label: `/orders/7c9e…/items/42` becomes `/orders/:id/items/:id`. |
 | `history(cursor?)`, `capabilities()` | Load paginated sessions or inspect the supported ingest versions and apply the advertised batch limit. |
-| `flush()` | Attempt to send the pending queue immediately. A false result leaves undelivered data queued while capture remains active. |
+| `inspect()` | The tracker's live state for developer tools: started, page, visitor and session IDs, endpoint, pending events, mood consent, whether Global Privacy Control blocks capture, and enabled features. No event payloads. |
+| `onBatch(listener)` | Observe each outgoing batch body (JSON) before it is sent. Returns a function that stops observing. Like the `inspectBatch` option, but attachable at any time and by several tools. |
+| `Oculus.latest()` | The most recently created tracker, so script-tag tools such as the [debug addon](debug.md) can find it without a reference. |
+| `flush()` | Attempt to send the pending queue immediately. A false result leaves undelivered data queued while capture remains active. If the receiver refuses a request with a 4xx status other than 408 or 429, the SDK splits the request until it isolates the refused event, drops that event and counts it in `diagnostics` and `delivery_health`. Other failures are retried with backoff. |
+
+## Automatic capture
+
+Annotations (`oculus-btn`, `oculus-section`, …) remain the most stable way to name targets. `autoCapture` fills the gaps so an unannotated page still produces labelled clicks, hovers, focus, forms and section visibility:
+
+```ts
+const tracker = new Oculus('/analytics/oculus', {
+  autoCapture: {
+    ignore: ['.ad-slot', '[data-private]'], // never derive targets inside these
+    useText: true,                          // allow short button/link text (default)
+    routes: true                            // or: location => myRouteTable[location.pathname]
+  }
+});
+tracker.start(); // page label from the URL path: '/products/:id'
+```
+
+**Candidates.** `button`, `a[href]`, `summary`, `label`, `select`, `input` of type submit, button, reset, image, checkbox and radio, and elements with role `button`, `link`, `tab`, `menuitem`, `option`, `checkbox`, `switch` or `radio`, plus `form`. Sections (`sections: true` by default): `main`, `nav`, `header`, `footer`, `section`, `dialog` and roles `region`, `dialog`, `navigation`, `main`, `banner`, `contentinfo`, only when they have a name or ID; unnamed page-level `main`, `nav`, `header` and `footer` use their role alone. Elements with only an `onclick` handler cannot be detected; annotate them or give them a role.
+
+**IDs**, in priority order, prefixed with the role (`btn.`, `a.`, `tab.`, `checkbox.`, `form.`, `nav.`, `section.`, …):
+
+1. `data-testid`, `data-test`, `data-cy`, `data-test-id` or `data-qa`, e.g. `btn.add-to-cart`;
+2. `id`, if it looks hand-written (not a UUID, hash, framework counter such as `:r1:`, `ember12`, `radix-…`, or three or more digits);
+3. the accessible name: `aria-label`, `aria-labelledby` text, or the associated `<label>` of a control;
+4. the visible text of buttons, links, summaries and labels, at most 40 characters after scrubbing (disable with `useText: false`);
+5. a hash of the element's tag/role/position path (`btn.h1x9k2a`) as a last resort for controls. These change when the page structure changes.
+
+Text is lowercased, accents removed and slugged into the label pattern. E-mail addresses, phone-like numbers and words with four or more digits are removed first. Nothing is derived from input, textarea or contenteditable contents, from password, `cc-*` or one-time-code fields (or their labels), or from elements inside `oculus-exclude`, `data-oculus-mask`, `oculus-replay-mask` or an `ignore` selector.
+
+**Precedence.** An annotation always wins on the same element. An automatic button, link or form inside an annotated section, header, tag or form refines it (the click reports the button, the section position still uses the annotated section); an annotated button or link is never replaced. Automatic targets carry `source: "auto"` on the wire so analysts can tell them apart. Derived IDs are cached per element and recomputed after each page view.
+
+**Routes.** With `routes`, Oculus patches `history.pushState`/`replaceState` once per window and listens to `popstate`. A page view is recorded when the path changes (query and hash changes are ignored). The default label replaces numeric, UUID, e-mail and long token segments with `:id`. A function receives `location` and returns a label, or `undefined` to skip. Do not also call `pageView()` from a router adapter for the same navigation.
 
 ## Embedded documents and mobile
 

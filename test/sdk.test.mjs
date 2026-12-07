@@ -4,13 +4,14 @@ import { setMaxListeners } from 'node:events';
 import { Readable } from 'node:stream';
 import test from 'node:test';
 import { Oculus } from 'oculus';
-import { demoHandler } from './server.mjs';
+import { demoHandler } from '../demo/server.mjs';
 
 function storage() {
   const values = new Map();
   return {
     getItem: key => values.get(key) ?? null,
-    setItem: (key, value) => values.set(key, value)
+    setItem: (key, value) => values.set(key, value),
+    removeItem: key => values.delete(key)
   };
 }
 
@@ -322,4 +323,36 @@ test('two tabs share the visitor ID and flush separate sessions concurrently', a
   second.stop();
   globalThis.sessionStorage = firstTabStorage;
   first.stop();
+});
+
+test('an event the receiver rejects is isolated, dropped and reported instead of blocking the queue', async t => {
+  const { batches } = browser(t);
+  const metrics = [];
+  // The client registry knows an event the receiver's registry does not, so the receiver answers 400.
+  const sdk = new Oculus('/api', { events: { client_only: {} }, diagnostics: value => metrics.push(value), queueMetrics: true });
+  sdk.start('home');
+  sdk.trackEvent('client_only');
+  assert.equal(await sdk.flush(), true);
+  sdk.track('open');
+  assert.equal(await sdk.flush(), true);
+  // The rejected request is split until only the refused event is dropped.
+  const kinds = batches.map(batch => batch.events.map(event => event.kind));
+  assert.deepEqual(kinds, [['page_view', 'business'], ['page_view'], ['business'], ['delivery_health'], ['open']]);
+  assert.equal(batches[3].events[0].dropped, 1);
+  assert.equal(metrics.at(-1).dropped, 1);
+  sdk.stop();
+});
+
+test('reset forgets the visitor and the next start uses new identifiers', async t => {
+  const { batches } = browser(t);
+  const sdk = new Oculus('/api');
+  sdk.start('home');
+  assert.equal(await sdk.flush(), true);
+  sdk.reset();
+  assert.equal(localStorage.getItem('oculus.visitor.v1'), null);
+  sdk.start('home');
+  assert.equal(await sdk.flush(), true);
+  assert.notEqual(batches[0].visitorId, batches[1].visitorId);
+  assert.notEqual(batches[0].sessionId, batches[1].sessionId);
+  sdk.stop();
 });

@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#0b0b0b">
+  <title>Fieldnote Supply Co. · Pocket notebooks</title>
+  <link rel="stylesheet" href="/demo.css">
+  <script defer src="/dist/oculus.js"></script>
+  <!-- Debug addon: panel, payload log and debug view, in its own shadow root. -->
+  <script defer src="/dist/oculus-debug.js"></script>
+  <script defer src="/demo.js"></script>
+</head>
+<body class="store">
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="store-header" oculus-replay oculus-header="demo-nav">
+    <a class="store-logo cell" href="/" oculus-a="logo" oculus-replay-text="Fieldnote Supply Co.">
+      <span class="logo-word">Fieldnote</span><span class="logo-sub">Supply Co.</span>
+    </a>
+    <nav class="store-nav" aria-label="Store">
+      <a class="cell" href="#gallery" oculus-a="nav-shop">Shop</a>
+      <a class="cell" href="#clipboard" oculus-a="nav-gifts">Gifts</a>
+      <a class="cell" href="#navigation" oculus-a="nav-help">Help</a>
+    </nav>
+    <p class="rec-indicator cell" id="rec-indicator"><span class="rec-dot" aria-hidden="true"></span><span id="rec-label">Rec off</span></p>
+    <a class="cart-link cell" href="#checkout" oculus-a="cart" aria-label="Cart, 2 items">Cart <span class="cart-count">(02)</span></a>
+  </header>
+
+  <main id="main" class="store-main" oculus-replay oculus-replay-unmask tabindex="-1">
+    <section class="hero" oculus-section="intro" aria-labelledby="hero-title">
+      <div class="hero-meta" aria-hidden="true">
+        <span>(01)&nbsp;Index</span>
+        <span class="hide-sm">Spring edition — 2026</span>
+        <span class="hide-sm">48 pp · dot-grid · 70 g/m²</span>
+        <span class="hero-count"><span class="count-num"></span>%</span>
+      </div>
+      <div class="hero-media" aria-hidden="true">
+        <div class="hero-media-inner"><canvas id="hero-art"></canvas></div>
+        <span class="crop tl"></span><span class="crop tr"></span><span class="crop bl"></span><span class="crop br"></span>
+      </div>
+      <div class="hero-copy">
+        <p class="kicker" oculus-replay-text="NEW · SPRING EDITION">New · Spring edition</p>
+        <h1 id="hero-title" oculus-replay-text="Pocket notebooks for field work"><span class="line"><span>Pocket</span></span><span class="line"><span>notebooks for</span></span><span class="line"><span>field work</span></span></h1>
+      </div>
+      <div class="hero-info">
+        <p class="lede" id="hero-lede">Water-resistant covers, dot-grid pages and a binding that lies flat in the wind. Made from recycled paper in small batches.</p>
+        <div class="hero-actions">
+          <a class="btn" oculus-replay-text="Shop the collection" href="#gallery" oculus-a="jump-gallery">Shop the collection <span aria-hidden="true">→</span></a>
+          <a class="btn ghost" href="#gesture-test" oculus-a="jump-paper">Try the paper</a>
+        </div>
+      </div>
+    </section>
+
+    <div class="marquee" aria-hidden="true">
+      <div class="marquee-track">
+        <span>Free shipping over $50</span><span>30-day returns</span><span>Recycled paper</span><span>Lies flat in the wind</span><span>Privacy-first analytics</span>
+        <span>Free shipping over $50</span><span>30-day returns</span><span>Recycled paper</span><span>Lies flat in the wind</span><span>Privacy-first analytics</span>
+      </div>
+    </div>
+    <ul class="visually-hidden"><li>Free shipping over $50</li><li>30-day returns</li><li>Recycled paper</li></ul>
+
+    <section class="product" id="gallery" oculus-section="gallery" aria-labelledby="product-title">
+      <p class="section-label"><span>(02)</span><span>Gallery</span><span class="hide-sm">Ridgeline series</span></p>
+      <div class="product-grid">
+        <button id="open-image" oculus-replay-text="Open landscape" class="product-media" oculus-btn="open-landscape" aria-label="Open cover art preview">
+          <span class="product-frame"><img id="landscape" width="800" height="560" alt="Ridgeline cover art: layered hills at sunset" oculus-img="landscape"></span>
+          <span class="media-hint">Click to enlarge <span aria-hidden="true">↗</span></span>
+        </button>
+        <div class="product-info">
+          <p class="kicker">Notebooks / 003</p>
+          <h2 id="product-title" oculus-replay-text="Ridgeline Field Notebook">Ridgeline Field Notebook, 3-pack</h2>
+          <p class="rating"><span aria-hidden="true">★★★★☆</span> 4.6 / 212 reviews</p>
+          <p class="price">$24<span>.00</span></p>
+          <p class="product-copy">Three 48-page notebooks with dot-grid paper, rounded corners and a cover printed with the Ridgeline landscape.</p>
+          <dl class="specs"><div><dt>Size</dt><dd>3.5 × 5.5 in</dd></div><div><dt>Paper</dt><dd>70 g/m² recycled</dd></div><div><dt>Ships</dt><dd>In 2 business days</dd></div></dl>
+          <a class="btn block" href="#checkout" oculus-a="add-to-cart">Add to cart <span aria-hidden="true">+</span></a>
+        </div>
+      </div>
+      <dialog id="image-dialog" oculus-replay-text="Landscape preview" aria-label="Ridgeline cover art">
+        <img id="large-image" width="800" height="560" alt="Ridgeline cover art: layered hills at sunset">
+        <form method="dialog" class="dialog-actions"><span>Ridgeline cover art — 800 × 560</span><button class="btn ghost small" oculus-btn="close-image">Close</button></form>
+      </dialog>
+    </section>
+
+    <div class="store-grid">
+      <section class="panel span-7" id="gesture-test" oculus-section="gesture-test" aria-labelledby="gesture-title">
+        <p class="section-label"><span>(03)</span><span>Paper test</span></p>
+        <h2 id="gesture-title" oculus-replay-text="Gesture test area">Try the dot-grid paper</h2>
+        <p>Drag across the page to sketch. On a touchscreen, swipe on the paper, then scroll the page outside it to compare.</p>
+        <div class="gesture-pad" oculus-replay-box oculus-tag="gesture-pad" aria-hidden="true"><svg class="sketch" preserveAspectRatio="none"></svg></div>
+      </section>
+
+      <section class="panel span-5" id="clipboard" oculus-section="clipboard" aria-labelledby="clipboard-title">
+        <p class="section-label"><span>(04)</span><span>Gifts</span></p>
+        <h2 id="clipboard-title" oculus-replay-text="Clipboard">Add a gift message</h2>
+        <p oculus-tag="sample-text" class="sample">“Happy trails. See you at the summit.”</p>
+        <p class="hint-text">Copy the sample message above and paste it below.</p>
+        <label for="notes" oculus-replay-text="Draft notes">Gift message</label>
+        <textarea id="notes" rows="3" placeholder="Paste here" oculus-tag="notes"></textarea>
+      </section>
+
+      <section class="panel span-7 checkout" id="checkout" oculus-section="checkout" aria-labelledby="checkout-title">
+        <p class="section-label"><span>(05)</span><span>Cart</span><span class="mood-chip" id="mood-chip" data-state="off">Mood reader: off</span></p>
+        <h2 id="checkout-title" oculus-replay-text="Checkout">Checkout</h2>
+        <form id="checkout-form" oculus-form="checkout" class="checkout-form">
+          <table class="order">
+            <caption class="visually-hidden">Order summary</caption>
+            <tbody>
+              <tr><th scope="row">Ridgeline 3-pack × 2</th><td>$48.00</td></tr>
+              <tr><th scope="row">Graphite pencil set</th><td>$6.00</td></tr>
+              <tr><th scope="row">Shipping</th><td>Free</td></tr>
+            </tbody>
+            <tfoot><tr><th scope="row">Total</th><td>$54.00</td></tr></tfoot>
+          </table>
+          <div class="terms">
+            <input id="terms" type="checkbox" oculus-tag="terms" aria-describedby="pay-hint">
+            <label for="terms">I accept the terms of sale and the 30-day returns policy.</label>
+          </div>
+          <p class="pay-hint" id="pay-hint"><span class="pay-hint-arrow" aria-hidden="true">↑</span> <span id="pay-hint-text">Pay unlocks once you accept the terms.</span></p>
+          <div class="pay-row">
+            <button id="pay" class="btn pay" type="submit" oculus-btn="pay" oculus-replay-text="Pay $54.00" disabled>Pay $54.00</button>
+            <button id="mood-preview" class="btn ghost small" type="button" aria-pressed="false">Preview hint</button>
+          </div>
+          <p class="fine">Demo only — nothing is charged. With mood consent, the store watches for repeated presses on the locked button or circling, and highlights the step that is missing. Nothing moves under your pointer.</p>
+        </form>
+        <p id="checkout-status" class="form-status" role="status"></p>
+      </section>
+
+      <section class="panel span-5" id="signup-panel" oculus-section="account" aria-labelledby="account-title">
+        <p class="section-label"><span>(06)</span><span>Account</span></p>
+        <h2 id="account-title" oculus-replay-text="Demo account">Create an account</h2>
+        <p>Save your cart and track orders.</p>
+        <form id="account" oculus-form="signup" class="inline-form">
+          <label for="alias" oculus-replay-text="Display name">Display name</label>
+          <div class="field-row">
+            <input id="alias" required placeholder="Trail Explorer" autocomplete="nickname">
+            <button class="btn" oculus-btn="create-account" oculus-replay-text="Create demo account">Create account</button>
+          </div>
+        </form>
+        <p id="account-status" class="form-status" role="status"></p>
+      </section>
+
+      <section class="panel span-4" id="navigation" oculus-section="navigation" aria-labelledby="navigation-title">
+        <p class="section-label"><span>(07)</span><span>Help</span></p>
+        <h2 id="navigation-title" oculus-replay-text="Navigation">Shipping &amp; returns</h2>
+        <p id="route-copy">Orders ship in two business days. Unused notebooks can be returned within 30 days.</p>
+        <a id="route-link" class="text-link" href="/demo/return" oculus-a="related-page">Read the returns policy</a>
+      </section>
+
+      <section class="panel span-8" id="feedback" oculus-section="feedback" aria-labelledby="feedback-title">
+        <p class="section-label"><span>(08)</span><span>Support</span></p>
+        <h2 id="feedback-title" oculus-replay-text="Feedback and support">Feedback and support</h2>
+        <div class="two-forms">
+          <form id="feedback-form">
+            <label>What made shopping difficult?
+              <select name="reason"><option value="confusing">Confusing</option><option value="slow">Slow</option><option value="error">Error</option><option value="missing_information">Missing information</option><option value="other">Other</option></select>
+            </label>
+            <button class="btn ghost">Send feedback</button>
+          </form>
+          <form id="support-form">
+            <label>Support topic
+              <select name="topic"><option value="signup">Signup</option><option value="navigation">Navigation</option><option value="performance">Performance</option><option value="other">Other</option></select>
+            </label>
+            <label class="checkline"><input name="share" type="checkbox" required> Attach my recorded session to this local support request</label>
+            <button class="btn ghost">Request support</button>
+          </form>
+        </div>
+        <p id="feedback-status" class="form-status" role="status"></p>
+      </section>
+
+      <section class="panel span-12" id="history-panel" oculus-section="history" aria-labelledby="history-title">
+        <p class="section-label"><span>(09)</span><span>Visits</span></p>
+        <div class="history-head">
+          <div>
+            <h2 id="history-title" oculus-replay-text="Session history">Your visits</h2>
+            <p>Sessions recorded for this browser while analytics recording was accepted.</p>
+          </div>
+          <div class="hero-actions">
+            <button id="history" class="btn ghost" oculus-btn="fetch-history">Load history</button>
+            <button id="more" class="btn ghost" hidden oculus-btn="more-history">Load older sessions</button>
+          </div>
+        </div>
+        <p id="history-status" class="form-status" role="status"></p>
+        <ol id="sessions" class="visits"></ol>
+      </section>
+    </div>
+  </main>
+
+  <footer class="store-footer" oculus-section="footer">
+    <p class="footer-word" aria-hidden="true">Fieldnote</p>
+    <div class="footer-row">
+      <span>Fieldnote Supply Co. is a fictional store used to demonstrate Oculus.</span>
+      <button type="button" class="text-link footer-btn" id="cookie-settings" oculus-btn="cookie-settings">Cookie settings</button>
+      <a href="/dashboard" target="_blank" rel="noopener" oculus-a="dashboard">Open analytics dashboard <span aria-hidden="true">↗</span></a>
+    </div>
+  </footer>
+
+  <!-- Cookie consent: the store's own banner. Oculus starts only after "Analytics recording" is accepted. -->
+  <section class="consent" id="consent" role="dialog" aria-modal="false" aria-labelledby="consent-title" aria-describedby="consent-copy" hidden oculus-exclude>
+    <div class="consent-head">
+      <h2 id="consent-title" tabindex="-1">Cookies<span aria-hidden="true">.</span></h2>
+      <p id="consent-copy">We store a few things in your browser. Necessary storage keeps the cart working. Everything else is optional, stays on this local demo server, and can be changed any time from <em>Cookie settings</em> in the footer.</p>
+    </div>
+    <form class="consent-form" id="consent-form">
+      <fieldset>
+        <legend class="visually-hidden">Storage categories</legend>
+        <label class="consent-cat">
+          <input type="checkbox" checked disabled>
+          <span class="cat-name">Necessary <em>Always on</em></span>
+          <span class="cat-copy">Cart, this consent choice and security. No tracking.</span>
+        </label>
+        <label class="consent-cat">
+          <input type="checkbox" name="analytics" id="consent-analytics">
+          <span class="cat-name">Analytics recording</span>
+          <span class="cat-copy">Oculus records clicks, scrolls and form progress (never what you type) to improve the store.</span>
+        </label>
+        <label class="consent-cat">
+          <input type="checkbox" name="mood" id="consent-mood">
+          <span class="cat-name">Mood recognition <em>Experimental</em></span>
+          <span class="cat-copy">Reads pointer patterns, such as repeated presses on a locked button, to offer help in the page. Reported as a state, never as a profile.</span>
+        </label>
+      </fieldset>
+      <div class="consent-actions">
+        <button type="button" class="btn accent" id="consent-accept">Accept all</button>
+        <button type="submit" class="btn ghost" id="consent-save">Save choices</button>
+        <button type="button" class="btn ghost" id="consent-reject">Reject optional</button>
+      </div>
+    </form>
+  </section>
+
+</body>
+</html>

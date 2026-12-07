@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Operations · Oculus Analytics</title>
+  <link rel="stylesheet" href="/style.css">
+  <style>
+    .project-card h3 { margin: 0 0 8px; }
+    .project-card .block { padding: 16px 0 0; border-top: 1px solid var(--divider); }
+    .project-card .block > h3 { padding: 0 24px; }
+    .project-card .block > p, .project-card .block > ul { padding: 0 24px 16px; margin: 0; color: var(--text-muted); }
+    .alert-list { list-style: none; display: grid; gap: 8px; }
+    .alert-list li { display: flex; align-items: center; gap: 8px; color: var(--text-2); }
+    .reference { border-top: 1px solid var(--divider); }
+    .reference summary { padding: 0 24px; height: 48px; display: flex; align-items: center; cursor: pointer; color: var(--primary-strong); font-weight: 500; }
+    .reference form { padding: 0 24px 16px; }
+    .reference .section-maps { padding: 0 24px 24px; }
+    .reference .section-maps canvas { aspect-ratio: auto; }
+    @media (max-width: 719px) { .project-card .block > h3, .project-card .block > p, .project-card .block > ul, .reference summary, .reference form, .reference .section-maps { padding-left: 16px; padding-right: 16px; } }
+  </style>
+  <script type="module" src="/operations.js"></script>
+</head>
+<body>
+  <main class="page" id="main">
+    <div class="page-inner narrow">
+      <div class="page-header">
+        <div class="titles">
+          <span class="breadcrumb">Admin</span>
+          <h1>Operations</h1>
+          <p>Ingest health, integration quality and alerts for each connected project.</p>
+        </div>
+        <div class="page-actions">
+          <a id="demo-dashboard" class="btn btn-text" href="/dashboard" hidden>Open dashboard</a>
+          <button id="refresh-operations" type="button">Refresh</button>
+        </div>
+      </div>
+      <form class="card" id="project-form" aria-labelledby="project-form-title">
+        <div class="card-header"><div class="titles"><h2 id="project-form-title">Connect a project</h2><p>The report credential stays in this tab's memory and is sent only to this server.</p></div></div>
+        <div class="card-body stack">
+          <div class="filter-bar">
+            <label class="field" style="max-width:none;flex:2 1 260px"><span>Project path</span>
+              <input id="project-path" required placeholder="workspace/site/environment" autocomplete="off">
+            </label>
+            <label class="field" style="max-width:none;flex:1 1 220px"><span>Report credential</span>
+              <input id="project-token" required type="password" autocomplete="off">
+            </label>
+            <button class="btn-filled">Add project</button>
+          </div>
+        </div>
+      </form>
+      <p id="operations-status" class="status-line" role="status"></p>
+      <div id="operations-results" class="stack"></div>
+    </div>
+  </main>
+</body>
+</html>

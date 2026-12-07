@@ -19,7 +19,8 @@ for (const [name, engine, viewport] of selected) {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(url);
-    await page.getByRole('button', { name: 'Start recording' }).click();
+    // First visit: the cookie banner asks; accepting analytics starts recording and persists the choice.
+    await page.getByRole('button', { name: 'Accept all' }).click();
     await page.locator('.gesture-pad').scrollIntoViewIfNeeded();
     if (viewport.hasTouch) {
       await page.locator('.gesture-pad').tap({ position: { x: 25, y: 25 } });
@@ -39,7 +40,8 @@ for (const [name, engine, viewport] of selected) {
     const visitor = await page.evaluate(() => localStorage.getItem('oculus.visitor.v1'));
     const secondTab = await page.context().newPage();
     await secondTab.goto(url);
-    await secondTab.getByRole('button', { name: 'Start recording' }).click();
+    // The stored consent starts recording without showing the banner again.
+    assert.ok(await secondTab.locator('#consent').isHidden(), 'Consent banner stays closed after a choice');
     await secondTab.getByRole('button', { name: 'Load history' }).click();
     await secondTab.waitForFunction(() => document.querySelectorAll('#sessions li').length > 0);
     const secondVisitor = await secondTab.evaluate(() => localStorage.getItem('oculus.visitor.v1'));

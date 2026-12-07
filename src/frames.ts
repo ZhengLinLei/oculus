@@ -1,4 +1,4 @@
-const idPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+import { isSamplingRate, isUuid } from '../contracts/index.js';
 
 export interface FrameSession {
   visitorId: string;
@@ -10,9 +10,8 @@ export interface FrameSession {
 export function isFrameSession(value: unknown): value is FrameSession {
   if (!value || typeof value !== 'object') return false;
   const session = value as Partial<FrameSession>;
-  return typeof session.visitorId === 'string' && idPattern.test(session.visitorId) &&
-    typeof session.sessionId === 'string' && idPattern.test(session.sessionId) &&
-    typeof session.sessionRate === 'number' && (session.sessionRate === 0 || session.sessionRate >= 0.000001 && session.sessionRate <= 1) &&
+  // A session sampled at rate zero can never be included.
+  return isUuid(session.visitorId) && isUuid(session.sessionId) && isSamplingRate(session.sessionRate) &&
     typeof session.included === 'boolean' && (session.sessionRate !== 0 || !session.included);
 }
 
@@ -35,7 +34,7 @@ export function bindFrameSession(
   window.addEventListener('message', event => {
     const child = frame.contentWindow;
     if (!child || event.source !== child || event.origin !== origin || event.data?.type !== 'oculus.frame.request' ||
-        typeof event.data?.nonce !== 'string' || !idPattern.test(event.data.nonce)) return;
+        !isUuid(event.data?.nonce)) return;
     const session = current();
     if (session) child.postMessage({ type: 'oculus.frame.response', nonce: event.data.nonce, session }, origin);
   }, { signal: controller.signal });

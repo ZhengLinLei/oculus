@@ -5,7 +5,8 @@ export const VERSION = 1;
 export const MAX_BATCH = 40;
 
 export const targetKinds = ['section', 'img', 'btn', 'header', 'a', 'tag', 'form'] as const;
-export type Target = { kind: typeof targetKinds[number]; id: string };
+/** `source: 'auto'` marks an ID the SDK derived for an unannotated element (`autoCapture`). */
+export type Target = { kind: typeof targetKinds[number]; id: string; source?: 'auto' };
 export type Point = { x: number; y: number; width: number; height: number; pointer: 'mouse' | 'pen' | 'touch' | 'unknown' };
 
 export type ReplayBlock = {
@@ -19,7 +20,44 @@ export type ReplayLayout = {
 };
 export const MAX_REPLAY_BLOCKS = 60;
 
+/** DOM replay limits. Receivers validate against these; the SDK chunks payloads to stay within them. */
+export const MAX_DOM_NODES = 1000;
+export const MAX_DOM_MUTATIONS = 500;
+export const MAX_DOM_PARTS = 64;
+export const MAX_DOM_TEXT = 16_384;
+export const MAX_DOM_ATTRIBUTES = 64;
+export const MAX_DOM_ATTRIBUTE_LENGTH = 4096;
+export const MAX_DOM_VALUE_LENGTH = 1024;
+
+export type DomPlaceholder = 'excluded' | 'frame' | 'media' | 'image';
+/**
+ * One serialized DOM node. `id` is stable for the life of a snapshot; `parent` 0 is the replay root.
+ * Elements carry sanitized attributes, a masked `value` (only `*`) for form fields, and `checked` only in unmasked areas.
+ * Placeholders keep the tag (or `div`) and the box size of excluded or unrecordable content.
+ */
+export type DomNode =
+  | { id: number; parent: number; tag: string; attrs?: Record<string, string>; value?: string; checked?: boolean }
+  | { id: number; parent: number; text: string }
+  | { id: number; parent: number; tag: string; placeholder: DomPlaceholder; width: number; height: number; attrs?: Record<string, string> };
+/** A same-origin stylesheet URL or the text of an inline style sheet, in document order. */
+export type DomStyle = { href: string } | { text: string };
+export type DomMutation =
+  | { op: 'add'; nodes: DomNode[]; next?: number }
+  | { op: 'remove'; id: number }
+  | { op: 'attr'; id: number; name: string; value: string | null }
+  | { op: 'text'; id: number; text: string }
+  | { op: 'value'; id: number; value: string; checked?: boolean }
+  | { op: 'scroll'; id: number; x: number; y: number }
+  | { op: 'style'; styles: DomStyle[] };
+
 export type SectionPosition = { id: string; x: number; y: number };
+
+/** Moods that telemetry reports. The SDK's mood reader can also recognize 'away', which is never reported. */
+export const moodNames = ['frustrated', 'confused', 'lost'] as const;
+export type ReportedMood = typeof moodNames[number];
+/** Fast signals that can trigger a mood before the slower window-based estimate catches up. */
+export const fastKinds = ['shake', 'orbit', 'rage', 'disabled'] as const;
+export type FastKind = typeof fastKinds[number];
 export type Gesture =
   | { kind: 'swipe'; direction: 'left' | 'right' | 'up' | 'down'; distance: number; speed?: number; pathLength?: number; reversals?: number }
   | { kind: 'long_press' }
@@ -49,7 +87,16 @@ type Signal =
   | { kind: 'frontend_error'; source: 'script' | 'promise' }
   | { kind: 'replay_layout'; layout: ReplayLayout }
   | { kind: 'replay_scroll'; x: number; y: number }
+  | {
+      kind: 'dom_snapshot'; snapshot: string; part: number; parts: number;
+      nodes?: DomNode[]; styles?: DomStyle[];
+      viewport?: { width: number; height: number }; scroll?: { x: number; y: number };
+      origin?: string; html?: Record<string, string>; truncated?: true;
+    }
+  | { kind: 'dom_mutations'; snapshot: string; mutations: DomMutation[] }
   | { kind: 'gesture'; gesture: Gesture; durationMs: number }
+  | { kind: 'mood'; mood: ReportedMood; score: number; trigger?: FastKind }
+  | { kind: 'mood_end'; mood: ReportedMood; durationMs: number }
   | { kind: 'form_start' | 'form_submit' | 'form_abandon' }
   | { kind: 'copy' | 'paste' | 'open' | 'account_created' };
 
@@ -95,3 +142,6 @@ export interface ApiError {
 }
 
 export { exampleRegistry } from './presets.js';
+export {
+  isLabel, isSamplingRate, isUuid, safeDomAttribute, safeDomStyle, safeDomTag, safeDomValue, validBatch, validDomMutation, validDomNode, validEvent
+} from './validation.js';

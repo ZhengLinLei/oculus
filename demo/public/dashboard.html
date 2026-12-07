@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard · Oculus Analytics</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/dashboard.css">
+  <script type="module" src="/dashboard.js"></script>
+</head>
+<body>
+  <main class="page" id="main">
+    <div class="page-inner">
+      <div class="page-header">
+        <div class="titles">
+          <span class="breadcrumb">Demo store · All data streams</span>
+          <h1>Dashboard</h1>
+          <p class="status-line"><span class="dot off" id="live-dot"></span><span id="status" role="status">Connecting to the demo server…</span></p>
+        </div>
+        <div class="filter-bar">
+          <label class="field"><span>Visitor</span><select id="visitor"><option value="">All visitors</option></select></label>
+          <label class="field"><span>Session</span><select id="session"><option value="">All sessions</option></select></label>
+        </div>
+      </div>
+
+      <nav class="tabs sticky-tabs" aria-label="Dashboard sections" id="section-tabs">
+        <a href="#overview" aria-current="true">Overview</a>
+        <a href="#engagement">Engagement</a>
+        <a href="#friction">Friction</a>
+        <a href="#mood">Mood</a>
+        <a href="#heatmaps">Heatmaps</a>
+        <a href="#sessions">Sessions &amp; replay</a>
+      </nav>
+
+      <!-- Overview -->
+      <section id="overview" class="card" aria-labelledby="overview-title">
+        <h2 id="overview-title" class="sr-only">Overview</h2>
+        <div class="scorecards" id="headline" role="group" aria-label="Key metrics"></div>
+        <div class="card-body">
+          <div class="row between trend-head">
+            <div class="legend" id="trend-legend"></div>
+            <span class="caption" id="trend-caption"></span>
+          </div>
+          <div id="trend" class="chart" aria-live="off"></div>
+        </div>
+        <details class="more-metrics">
+          <summary>All metrics</summary>
+          <dl id="metrics" class="metric-list"></dl>
+        </details>
+      </section>
+
+      <!-- Engagement -->
+      <div class="section-title" id="engagement"><h2>Engagement</h2></div>
+      <div class="grid span-main">
+        <section class="card" aria-labelledby="funnel-title">
+          <div class="card-header"><div class="titles"><h2 id="funnel-title">Signup funnel</h2>
+            <p>Ordered stages per session. Step rates use the previous stage as the denominator.</p></div></div>
+          <div class="card-body"><div id="funnel-bars" class="funnel"></div></div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th scope="col">Viewport / input</th><th scope="col">Visit</th><th scope="col" class="num">Sessions</th><th scope="col" class="num">Section visible</th><th scope="col" class="num">Interaction</th><th scope="col" class="num">Form started</th><th scope="col" class="num">Account created</th></tr></thead>
+              <tbody id="funnel-rows"></tbody>
+            </table>
+          </div>
+        </section>
+        <section class="card" aria-labelledby="pause-title">
+          <div class="card-header"><div class="titles"><h2 id="pause-title">Clicks after pointer pauses</h2>
+            <p>A click counts when it follows a mouse or pen pause on the same button or link within two seconds.</p></div></div>
+          <div class="table-wrap card-body flush">
+            <table class="data-table">
+              <thead><tr><th scope="col">Target</th><th scope="col" class="num">Outcomes</th><th scope="col" class="num">Clicks</th><th scope="col" class="num">Rate</th></tr></thead>
+              <tbody id="pause-rates"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <!-- Friction -->
+      <div class="section-title" id="friction"><h2>Friction</h2></div>
+      <div class="grid cols-3">
+        <section class="card span-2" aria-labelledby="friction-title">
+          <div class="card-header"><div class="titles"><h2 id="friction-title">Friction signals</h2>
+            <p>Repeated clicks or taps, quick page returns, scroll reversals and forms left before submission.</p></div></div>
+          <div class="table-wrap card-body flush">
+            <table class="data-table"><thead><tr><th scope="col">Signal</th><th scope="col">Target</th><th scope="col" class="num">Count</th></tr></thead><tbody id="friction-rows"></tbody></table>
+          </div>
+        </section>
+        <div class="stack">
+          <section class="card" aria-labelledby="gestures-title">
+            <div class="card-header"><div class="titles"><h2 id="gestures-title">Touch gestures</h2></div></div>
+            <div class="table-wrap card-body flush">
+              <table class="data-table"><thead><tr><th scope="col">Gesture</th><th scope="col" class="num">Count</th></tr></thead><tbody id="gesture-rows"></tbody></table>
+            </div>
+          </section>
+          <section class="card" aria-labelledby="sections-title">
+            <div class="card-header"><div class="titles"><h2 id="sections-title">Section visibility</h2><p>Total visible time per annotated section.</p></div></div>
+            <div class="card-body flush"><ul id="sections" class="list"></ul></div>
+          </section>
+        </div>
+      </div>
+
+      <!-- Mood -->
+      <div class="section-title" id="mood">
+        <h2>Mood</h2>
+        <a class="btn btn-text" href="/mood">Open Mood lab</a>
+      </div>
+      <section class="card" aria-labelledby="mood-title">
+        <h2 id="mood-title" class="sr-only">Mood signals</h2>
+        <div class="scorecards" id="mood-cards"></div>
+        <div class="grid span-main mood-grid">
+          <div class="card-body">
+            <div class="row between"><h3>Mood moments per day</h3><div class="legend" id="mood-legend"></div></div>
+            <div id="mood-chart" class="chart"></div>
+            <div class="chip-set" id="mood-triggers" aria-label="Detected triggers"></div>
+          </div>
+          <div class="mood-targets">
+            <div class="card-header"><div class="titles"><h3>Where users get frustrated</h3><p>Targets under the pointer when a mood was detected.</p></div></div>
+            <div class="table-wrap card-body flush">
+              <table class="data-table table-compact"><thead><tr><th scope="col">Target</th><th scope="col" class="num">Moments</th><th scope="col">Mix</th></tr></thead><tbody id="mood-targets"></tbody></table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Heatmaps -->
+      <div class="section-title" id="heatmaps"><h2>Heatmaps</h2></div>
+      <div class="grid cols-2">
+        <section class="card" aria-labelledby="density-title">
+          <div class="card-header">
+            <div class="titles"><h2 id="density-title">Interaction density</h2><p>Viewport position on the floor, weighted event count as height. Drag to rotate.</p></div>
+            <div class="card-tools">
+              <label class="field"><span class="sr-only">Plot</span><select id="metric"><option value="pointer">Pointer samples</option><option value="click">Clicks and taps</option><option value="pointer_down">Pointer presses</option></select></label>
+              <button id="left" class="icon-btn small" type="button" aria-label="Rotate left" data-tooltip="Rotate left"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.11 8.53L5.7 7.11C4.8 8.27 4.24 9.61 4.07 11h2.02c.14-.87.49-1.72 1.02-2.47zM6.09 13H4.07c.17 1.39.72 2.73 1.62 3.89l1.41-1.42c-.52-.75-.87-1.59-1.01-2.47zm1.01 5.32c1.16.9 2.51 1.44 3.9 1.61V17.9c-.87-.15-1.71-.49-2.46-1.03L7.1 18.32zM13 4.07V1L8.45 5.55 13 10V6.09c2.84.48 5 2.94 5 5.91s-2.16 5.43-5 5.91v2.02c3.95-.49 7-3.85 7-7.93s-3.05-7.44-7-7.93z"/></svg></button>
+              <button id="right" class="icon-btn small" type="button" aria-label="Rotate right" data-tooltip="Rotate right"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15.55 5.55L11 1v3.07C7.06 4.56 4 7.92 4 12s3.05 7.44 7 7.93v-2.02c-2.84-.48-5-2.94-5-5.91s2.16-5.43 5-5.91V10l4.55-4.45zM19.93 11c-.17-1.39-.72-2.73-1.62-3.89l-1.42 1.42c.54.75.88 1.6 1.02 2.47h2.02zM13 17.9v2.02c1.39-.17 2.74-.71 3.9-1.61l-1.44-1.44c-.75.54-1.59.89-2.46 1.03zm3.89-2.42l1.42 1.41c.9-1.16 1.45-2.5 1.62-3.89h-2.02c-.14.87-.48 1.72-1.02 2.48z"/></svg></button>
+            </div>
+          </div>
+          <div class="card-body">
+            <canvas id="chart" class="plot-canvas" role="img" aria-label="3D chart of event counts by normalized viewport position"></canvas>
+          </div>
+          <div class="card-footer"><span id="chart-status"></span></div>
+        </section>
+        <section class="card" aria-labelledby="section-map-title">
+          <div class="card-header"><div class="titles"><h2 id="section-map-title">Section heatmaps</h2>
+            <p>Positions relative to the annotated section, per viewport group. Sampled events are weighted by inclusion rate.</p></div></div>
+          <div class="card-body stack">
+            <div class="filter-bar">
+              <label class="field"><span>Section</span><select id="map-section" disabled></select></label>
+              <label class="field"><span>Plot</span><select id="map-metric"><option value="pointer">Pointer samples</option><option value="click">Clicks and taps</option><option value="pointer_down">Pointer presses</option></select></label>
+              <label class="field"><span>Intensity</span><select id="map-scale"><option value="local">Per viewport group</option><option value="shared">Shared scale</option><option value="share">Share of group total</option></select></label>
+              <label class="field min-field"><span>Min. samples</span><input id="map-min" type="number" min="1" value="1"></label>
+            </div>
+            <label class="field"><span>Reference screenshot (optional, stays in this browser)</span>
+              <input id="map-overlay" type="file" accept="image/png,image/jpeg,image/webp">
+            </label>
+            <div id="section-maps" class="section-maps"></div>
+            <div class="heat-scale" aria-hidden="true">Low <i><b style="background:#e8f0fe"></b><b style="background:#aecbfa"></b><b style="background:#669df6"></b><b style="background:#1a73e8"></b><b style="background:#174ea6"></b></i> High</div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Sessions & replay -->
+      <div class="section-title" id="sessions"><h2>Sessions &amp; replay</h2></div>
+      <section class="card" aria-labelledby="session-list-title">
+        <div class="card-header"><div class="titles"><h2 id="session-list-title">Recent sessions</h2><p>Select a session to load it into the replay player.</p></div></div>
+        <div class="table-wrap card-body flush session-table">
+          <table class="data-table">
+            <thead><tr><th scope="col">Started</th><th scope="col">Visitor</th><th scope="col">Pages</th><th scope="col" class="num">Events</th><th scope="col" class="num">Duration</th><th scope="col">Signals</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead>
+            <tbody id="session-list"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card" id="replay" aria-labelledby="replay-title">
+        <div class="card-header">
+          <div class="titles"><h2 id="replay-title">Session replay</h2><p id="replay-status">Select a session to play its recorded pointer movements.</p></div>
+          <div class="card-tools">
+            <button id="replay-friction" type="button" class="btn-small" disabled>Next friction event</button>
+            <button id="replay-link" type="button" class="btn-small" disabled>Copy replay link</button>
+          </div>
+        </div>
+        <div class="card-body filter-bar replay-filters">
+          <label class="field"><span>Page view</span><select id="replay-page" disabled></select></label>
+          <label class="field"><span>Replay mode</span><select id="replay-mode" disabled><option value="page">Page reconstruction</option><option value="trajectory">Pointer trajectory</option></select></label>
+          <label class="field" id="replay-compare-label" hidden><span>Compare with session</span><select id="replay-compare"></select></label>
+          <label class="field"><span>Playback speed</span><select id="replay-speed"><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
+        </div>
+        <div class="replay-layout">
+          <div class="replay-stage">
+            <div class="replay-plots">
+              <canvas id="replay-chart" role="img" aria-label="Reconstructed page with scroll and cursor playback"></canvas>
+              <canvas id="replay-secondary" hidden role="img" aria-label="Comparison pointer trajectory at the same playback time"></canvas>
+            </div>
+            <div class="replay-timeline">
+              <div id="replay-markers" class="replay-markers"></div>
+              <label class="sr-only" for="replay-time">Timeline</label>
+              <input id="replay-time" type="range" min="0" max="0" value="0" disabled>
+            </div>
+            <div class="replay-transport">
+              <button id="replay-play" class="btn-filled" disabled>Play</button>
+              <button type="button" class="icon-btn" data-replay-jump="-5000" aria-label="Back 5 s" data-tooltip="Back 5 s"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18V6l-8.5 6 8.5 6zm.5-6l8.5 6V6l-8.5 6z"/></svg></button>
+              <button type="button" class="icon-btn" data-replay-jump="5000" aria-label="Forward 5 s" data-tooltip="Forward 5 s"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18l8.5-6L4 6v12zm9-12v12l8.5-6L13 6z"/></svg></button>
+              <label class="field inline-field"><span>Go to second</span><input id="replay-second" class="replay-second" type="number" min="0" step=".01" disabled></label>
+              <span class="grow"></span>
+              <output id="replay-clock" for="replay-time">0.0 s / 0.0 s</output>
+            </div>
+            <p id="replay-action">No action at this position yet.</p>
+            <div class="legend replay-legend">
+              <span class="mood-frustrated"><i></i>Frustrated</span><span class="mood-confused"><i></i>Confused</span><span class="mood-lost"><i></i>Lost</span><span style="--c:#5f6368"><i style="border-radius:1px"></i>Friction</span>
+            </div>
+          </div>
+          <aside class="replay-side" aria-label="Replay timeline events">
+            <div class="replay-side-head">
+              <label class="field"><span>Timeline search</span><input id="replay-search" type="search" placeholder="Search events"></label>
+            </div>
+            <div id="replay-tracks" class="replay-tracks"></div>
+            <form id="replay-note-form" class="replay-side-head" hidden>
+              <label class="field"><span>Local note at the playhead</span><input id="replay-note" maxlength="160" required></label>
+              <button class="btn-small">Add note</button>
+            </form>
+          </aside>
+        </div>
+        <section id="replay-analysis" aria-label="Movement and decision signals"></section>
+        <section id="replay-navigation" hidden aria-labelledby="replay-navigation-title">
+          <h3 id="replay-navigation-title">Page transitions</h3>
+          <div id="replay-branches"></div>
+        </section>
+      </section>
+
+      <section class="card" aria-labelledby="latest-title">
+        <div class="card-header"><div class="titles"><h2 id="latest-title">Live event stream</h2><p>Most recent events for the current selection.</p></div></div>
+        <div class="card-body flush"><ol id="latest" class="list"></ol></div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

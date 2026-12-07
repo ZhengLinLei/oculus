@@ -6,7 +6,7 @@ Canonical TypeScript types live in [index.ts](index.ts). All timestamps are Unix
 
 ## POST {endpoint}/events
 
-Content type is `application/json`. A batch contains 1–40 events belonging to one visitor and one session. Store events idempotently by `(visitorId, sessionId, event.id)`. Validate the complete batch before accepting it. Every event includes `id`, `time`, `page`, `pageViewId` and `kind`. If resolved, `target` has `kind` and `id` fields. Coordinate-bearing events can include `section: { id, x, y }` for the nearest annotated section. The position is normalized to the section's current border box and rounded to three decimal places. Both coordinates are in the range [0, 1].
+Content type is `application/json`. A batch contains 1–40 events belonging to one visitor and one session. Store events idempotently by `(visitorId, sessionId, event.id)`. Validate the complete batch before accepting it. Every event includes `id`, `time`, `page`, `pageViewId` and `kind`. If resolved, `target` has `kind` and `id` fields, and `source: "auto"` when the SDK derived the ID for an unannotated element (`autoCapture`). The same applies to `click.control`. Coordinate-bearing events can include `section: { id, x, y }` for the nearest annotated section. The position is normalized to the section's current border box and rounded to three decimal places. Both coordinates are in the range [0, 1].
 
 ```json
 {
@@ -25,7 +25,9 @@ Content type is `application/json`. A batch contains 1–40 events belonging to 
 }
 ```
 
-Return HTTP 200 with `{"version":1,"accepted":1}`, where `accepted` counts newly stored events. On errors return a non-2xx status and `{"error":"Short description"}`. The SDK flushes every five seconds and attempts a keepalive flush when the page is hidden. Delivery is best effort. The in-memory queue is capped at 25 batches, and failed requests leave events available for retry on the next flush while capture is active.
+Return HTTP 200 with `{"version":1,"accepted":1}`, where `accepted` counts newly stored events. On errors return a non-2xx status and `{"error":"Short description"}`. The SDK flushes every five seconds and attempts a keepalive flush when the page is hidden. Delivery is best effort. The in-memory queue is capped at 25 batches, and failed requests leave events available for retry on the next flush while capture is active. A 4xx response other than 408 or 429 is treated as permanent. The SDK splits that request until it isolates the refused event, then drops that event, so one invalid event cannot block the queue.
+
+`oculus/contracts` exports `validBatch(batch, registry)` and `validEvent(event, registry)`, the validation the reference receiver uses, together with `isUuid`, `isLabel` and `isSamplingRate`. Registries are checked with `validBusinessEvent(registry, name, values)`; `exampleRegistry` is a sample. Constants: `VERSION` (1), `MAX_BATCH` (40), `MAX_REPLAY_BLOCKS` (60), `targetKinds`, `moodNames` (`frustrated`, `confused`, `lost`), `fastKinds` (`shake`, `orbit`, `rage`, `disabled`) and the `telemetryLabel` pattern.
 
 | Event | Extra fields | Meaning |
 | --- | --- | --- |
@@ -83,6 +85,8 @@ These additive fields and event kinds use the existing version 1 envelope. Recei
 | `action_result` | `name`, `outcome` of `success` or `error`, and integer `durationMs`. |
 | `performance` | `name` of `FCP`, `LCP` or `CLS`. `value` uses milliseconds for paint timing and a unitless score for layout shift. Updates are observations available from the browser, which can arrive more than once per document. |
 | `frontend_error` | `source` of `script` or `promise`. |
+| `mood` | A recognized behavioural state started. `mood` is `frustrated`, `confused` or `lost`. `score` is in [0, 1] with two decimals. `trigger` is an optional fast signal: `shake`, `orbit`, `rage` or `disabled`. The optional target is the annotated element at that spot. Opt-in and consent-gated; see [mood recognition](../docs/mood-recognition.md). |
+| `mood_end` | The state ended, changed, or the page view ended. `mood` as above and integer `durationMs`. |
 | Detailed `gesture` | Optional swipe `speed`, `pathLength` and `reversals`. A `drag` carries `distance`, `pathLength` and `reversals`. A `rotate` carries signed `degrees`; a `pinch` may include signed `rotation`. Distances are CSS pixels, speeds are CSS pixels per second. |
 | `pointer.sampleRate` | Optional inclusion probability greater than zero and at most one. Consumers may weight samples by `1 / sampleRate`. |
 
@@ -106,4 +110,19 @@ Opt-in page replay uses the existing version 1 envelope. A receiver must underst
 | `replay_layout` | `layout` with integer viewport `width` and `height`, integer `scrollX` and `scrollY`, a `background` color and up to 60 `blocks`. Each block has integer CSS pixel `x`, `y`, `width` and `height`, `background`, `foreground`, `border`, integer `fontSize`, optional static `label` of up to 100 characters and optional `fixed: true`. Colors are RGB/RGBA, hexadecimal or transparent. Normal blocks are relative to the document and fixed ones are relative to the viewport. |
 | `replay_scroll` | Integer document scroll offsets `x`, `y` in CSS pixels. |
 
-Replay combines these records with the existing pointer and action events in the same `pageViewId`. Render labels as text and use the schema's bounded geometry and color fields. The SDK splits large batches so replay layout events and regular telemetry can share the ingest endpoint.
+Replay combines these records with the existing pointer and action events in the same `pageViewId`.
+
+## DOM replay events
+
+Opt-in DOM replay (`domReplay`) records a sanitized DOM copy. Constants: `MAX_DOM_NODES` (1,000 nodes or styles per event), `MAX_DOM_MUTATIONS` (500), `MAX_DOM_PARTS` (64), `MAX_DOM_TEXT` (16,384 characters per text node or style text), `MAX_DOM_ATTRIBUTES` (64 per element), `MAX_DOM_ATTRIBUTE_LENGTH` (4,096) and `MAX_DOM_VALUE_LENGTH` (1,024). `validDomNode`, `validDomMutation`, `safeDomTag`, `safeDomAttribute`, `safeDomStyle` and `safeDomValue` are exported for receivers that store or render nodes separately.
+
+| Event | Fields |
+| --- | --- |
+| `dom_snapshot` | `snapshot` (UUID shared by all parts), integer `part` and `parts` (1–64), optional `nodes` and `styles`. Part 0 adds `viewport: { width, height }`, `scroll: { x, y }`, `origin` (an HTTP(S) origin), optional `html` attributes and `truncated: true` when the size budget cut the snapshot. |
+| `dom_mutations` | `snapshot` and 1–500 `mutations`, applied in order. |
+
+A node is `{ id, parent, tag, attrs?, value?, checked? }` (element), `{ id, parent, text }` (text) or `{ id, parent, tag, placeholder, width, height, attrs? }` where `placeholder` is `excluded`, `frame`, `media` or `image`. IDs are positive integers; `parent` 0 is the replay root. Nodes come in document order, each after its parent. `value` contains only `*`. A style is `{ href }` (absolute HTTP(S) URL) or `{ text }`.
+
+Mutations: `{ op: "add", nodes, next? }` inserts `nodes[0]` before node `next` (or appends) and the rest under their parents; `{ op: "remove", id }`; `{ op: "attr", id, name, value }` (`null` removes); `{ op: "text", id, text }`; `{ op: "value", id, value, checked? }`; `{ op: "scroll", id, x, y }`; `{ op: "style", styles }`.
+
+Validation refuses anything executable: tags `script`, `noscript`, `iframe`, `frame`, `frameset`, `object`, `embed`, `applet`, `base`, `meta`, `link`, `style`, `template`, `portal`, `param`, `title`, `head` and `html`; attributes starting with `on`, and `srcdoc`, `value`, `srcset`, `formaction`, `action`, `http-equiv`, `ping`, `nonce`, `integrity`; any string containing `javascript:`, `vbscript:`, `data:text/html` (ignoring case, whitespace and control characters) or `<script`/`</style`; URL attributes other than absolute HTTP(S) URLs or `#fragment`; CSS with `expression(`, `-moz-binding`, `behavior:` or `@import`, also after decoding CSS escapes. Render recorded text only with DOM text APIs. Render labels as text and use the schema's bounded geometry and color fields. The SDK splits large batches so replay layout events and regular telemetry can share the ingest endpoint.

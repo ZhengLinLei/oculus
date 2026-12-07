@@ -45,7 +45,7 @@ jobs:
         env:
           OCULUS_BROWSER_SCENARIO: ${{ matrix.scenario }}
         run: |
-          node test/server.mjs >"${RUNNER_TEMP}/oculus-demo.log" 2>&1 &
+          node demo/server.mjs >"${RUNNER_TEMP}/oculus-demo.log" 2>&1 &
           demo_pid=$!
           trap 'kill "$demo_pid" 2>/dev/null || true' EXIT
           for attempt in {1..20}; do

@@ -1,0 +1,199 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { MoodEngine, MOOD_ALERT } from 'oculus';
+
+const rect = (x, y, width = 120, height = 40) => ({ x, y, width, height });
+const control = (label, extra = {}) => ({ label, tag: 'button', disabled: false, invalid: false, rect: rect(400, 300), ...extra });
+const payButton = control('Pay', { disabled: true });
+
+/** Feeds observations in time order and evaluates every `step` ms, returning all readings. */
+function replay(observations, { from = 0, until, step = 250, engine = new MoodEngine() } = {}) {
+  const pending = [...observations].sort((a, b) => a.time - b.time);
+  const readings = [];
+  for (let now = from; now <= until; now += step) {
+    while (pending.length && pending[0].time <= now) engine.push(pending.shift());
+    readings.push(engine.evaluate(now));
+  }
+  return { engine, readings };
+}
+
+/** Straight, steady pointer travel between points at about 600 px/s, sampled every 30 ms. */
+function travel(points, start, speed = 600) {
+  const moves = [];
+  let time = start;
+  for (let index = 1; index < points.length; index++) {
+    const [a, b] = [points[index - 1], points[index]];
+    const steps = Math.max(1, Math.round(Math.hypot(b.x - a.x, b.y - a.y) / speed * 1000 / 30));
+    for (let step = 0; step < steps; step++) {
+      time += 30;
+      moves.push({ type: 'move', time, x: a.x + (b.x - a.x) * step / steps, y: a.y + (b.y - a.y) * step / steps });
+    }
+  }
+  return moves;
+}
+
+function neutralSession() {
+  const observations = [];
+  // Reading down a page: move to a control, press it, make progress, scroll on.
+  for (let index = 0; index < 8; index++) {
+    const start = index * 2500;
+    const y = 200 + (index % 3) * 60;
+    const x = 150 + index * 90;
+    observations.push(...travel([{ x: x - 200, y: y + 150 }, { x, y }], start));
+    const target = control('Step ' + index, { rect: rect(x - 40, y - 15) });
+    observations.push({ type: 'move', time: start + 1100, x, y, target });
+    observations.push({ type: 'press', time: start + 1300, x, y, target, interactive: true });
+    observations.push({ type: 'progress', time: start + 1300 });
+    for (let scroll = 0; scroll < 3; scroll++) observations.push({ type: 'scroll', time: start + 1600 + scroll * 100, dy: 60 });
+  }
+  return observations;
+}
+
+test('neutral browsing stays without a mood and below the reaction threshold', () => {
+  const { readings } = replay(neutralSession(), { until: 20_000 });
+  assert.ok(readings.every(reading => reading.mood === null), JSON.stringify(readings.find(reading => reading.mood)));
+  assert.ok(Math.max(...readings.map(reading => reading.reaction)) < 0.2);
+});
+
+test('three rapid presses on a disabled pay button are frustration within 500 ms', () => {
+  const presses = [0, 150, 300].map(offset => ({
+    type: 'press', time: 1000 + offset, x: 450, y: 320, target: payButton, interactive: false
+  }));
+  const { readings } = replay(presses, { from: 1000, until: 1500, step: 100 });
+  const reading = readings.find(item => item.mood === 'frustrated' && item.score > MOOD_ALERT);
+  assert.ok(reading, 'expected frustration above the alert line by 1500 ms');
+  assert.ok(reading.time <= 1500);
+  assert.ok(['disabled', 'rage'].includes(reading.fastKind));
+  assert.ok(reading.score > MOOD_ALERT);
+  assert.equal(reading.target.label, 'Pay');
+  assert.ok(reading.features.disabledPresses > 1.5);
+});
+
+test('a shaking pointer is a fast shake signal', () => {
+  const moves = [];
+  for (let index = 0; index < 48; index++) {
+    // A triangle wave of 40 px legs at 1,600 px/s.
+    const phase = index % 4;
+    moves.push({ type: 'move', time: 25 * index, x: 500 + [0, 40, 0, -40][phase], y: 300 });
+  }
+  const { readings } = replay(moves, { until: 1200, step: 100 });
+  const last = readings.at(-1);
+  assert.equal(last.fastKind, 'shake');
+  assert.equal(last.mood, 'frustrated');
+  assert.ok(last.features.shake > 0.9);
+  assert.equal(last.features.orbit, 0);
+});
+
+test('circling around a control without pressing is confusion from an orbit', () => {
+  const moves = [];
+  for (let time = 0; time <= 3600; time += 30) {
+    const angle = time / 1200 * 2 * Math.PI;
+    moves.push({ type: 'move', time, x: 460 + 80 * Math.cos(angle), y: 320 + 80 * Math.sin(angle) });
+  }
+  const { readings } = replay(moves, { until: 3600 });
+  const last = readings.at(-1);
+  assert.equal(last.mood, 'confused');
+  assert.equal(last.fastKind, 'orbit');
+  assert.ok(last.features.circling > 2);
+  assert.ok(last.scores.lost < last.scores.confused);
+});
+
+test('back-and-forth scrolling, revisits and opening section after section become lost', () => {
+  const observations = [];
+  const places = [{ x: 100, y: 100 }, { x: 700, y: 250 }, { x: 300, y: 600 }];
+  for (let leg = 0; leg < 12; leg++) {
+    const start = leg * 1800;
+    observations.push(...travel([places[leg % 3], places[(leg + 1) % 3]], start, 900));
+    const direction = leg % 2 ? -1 : 1;
+    for (let scroll = 0; scroll < 3; scroll++) {
+      observations.push({ type: 'scroll', time: start + 1000 + scroll * 120, dy: 120 * direction });
+    }
+    if (leg % 3 === 2) {
+      const section = { ...control('Section ' + leg), tag: 'summary' };
+      observations.push({ type: 'press', time: start + 1500, x: 300, y: 600, target: section, interactive: true });
+    }
+  }
+  const { readings } = replay(observations, { until: 21_600 });
+  const last = readings.at(-1);
+  assert.equal(last.mood, 'lost', JSON.stringify(last.scores));
+  assert.ok(last.features.scrollReversals > 2);
+  assert.ok(last.features.revisits > 0);
+  assert.ok(last.features.msSinceProgress > 20_000);
+});
+
+test('a hidden tab is away and never raises the reaction', () => {
+  const observations = [{ type: 'visibility', time: 0, hidden: true }];
+  for (let index = 0; index < 6; index++) {
+    observations.push({ type: 'press', time: 100 + index * 120, x: 450, y: 320, target: payButton, interactive: false });
+  }
+  const { readings } = replay(observations, { until: 2000, step: 100 });
+  assert.ok(readings.slice(1).every(reading => reading.mood === 'away'));
+  assert.ok(readings.every(reading => reading.reaction === 0));
+  assert.equal(readings.at(-1).scores.away, 1);
+});
+
+test('reaction rises quickly, holds briefly once calm and then decays', () => {
+  const presses = [0, 150, 300, 450].map(offset => ({
+    type: 'press', time: 1000 + offset, x: 450, y: 320, target: payButton, interactive: false
+  }));
+  // Gentle, straight movement keeps the visitor present while calm.
+  const calm = travel([{ x: 100, y: 500 }, { x: 900, y: 500 }, { x: 100, y: 520 }, { x: 900, y: 520 }], 2000, 250);
+  const { readings } = replay([...presses, ...calm], { from: 1000, until: 12_000, step: 250 });
+  const at = time => readings.find(reading => reading.time === time);
+  assert.equal(at(1500).reaction, 1);
+  const peakEnd = readings.findLast(reading => reading.reaction === 1).time;
+  assert.ok(peakEnd >= 2500, 'held at full strength for about a second after the fast signal ended');
+  assert.ok(at(12_000).reaction < 0.1);
+  assert.equal(at(12_000).mood, null);
+});
+
+test('an external classifier can replace the built-in class strengths', () => {
+  const seen = [];
+  const engine = new MoodEngine({ classifier: features => { seen.push(features); return { none: 0.1, lost: 0.9 }; } });
+  engine.push({ type: 'move', time: 0, x: 10, y: 10 });
+  const reading = engine.evaluate(250);
+  assert.equal(reading.mood, 'lost');
+  assert.equal(reading.scores.lost, 0.9);
+  assert.ok('speed' in seen[0] && 'msSinceProgress' in seen[0]);
+});
+
+test('the synthetic data includes valid mood events that the dashboard summary aggregates', async () => {
+  const { syntheticBatches } = await import('../demo/synthetic.mjs');
+  const { moodSummary } = await import('../analytics/mood-analytics.js');
+  const { validBatch, exampleRegistry } = await import('oculus/contracts');
+  const batches = syntheticBatches(Date.UTC(2026, 11, 7));
+  assert.ok(batches.every(batch => validBatch(batch, exampleRegistry)));
+  const events = batches.flatMap(({ visitorId, sessionId, events }) => events.map(event => ({ ...event, visitorId, sessionId })));
+  const summary = moodSummary(events);
+  assert.equal(summary.total, events.filter(event => event.kind === 'mood').length);
+  assert.ok(summary.byMood.frustrated && summary.byMood.confused && summary.byMood.lost);
+  assert.equal(summary.byTrigger.none, summary.byMood.lost);
+  assert.deepEqual(summary.topTargets.map(row => row.target).sort(), ['btn/signup', 'form/signup']);
+  assert.ok(summary.topTargets[0].count >= summary.topTargets[1].count);
+  assert.ok(summary.sessionsAffected > 0 && summary.sessionsAffected <= batches.length);
+  assert.equal(summary.timeline.reduce((sum, row) => sum + row.frustrated + row.confused + row.lost, 0), summary.total);
+  assert.deepEqual(moodSummary([]), {
+    total: 0, byMood: { frustrated: 0, confused: 0, lost: 0 },
+    byTrigger: { shake: 0, orbit: 0, rage: 0, disabled: 0, none: 0 }, topTargets: [], sessionsAffected: 0, timeline: []
+  });
+});
+
+test('mood states feed friction signals and are attributed to the funnel step reached', async () => {
+  const { friction } = await import('../analytics/analytics.js');
+  const { moodByStep } = await import('../analytics/mood-analytics.js');
+  const base = { visitorId: 'v', page: 'checkout', pageViewId: 'p' };
+  const session = (sessionId, extra) => [
+    { ...base, sessionId, kind: 'page_view', time: 1 },
+    { ...base, sessionId, kind: 'form_start', time: 2, target: { kind: 'form', id: 'pay' } },
+    ...extra
+  ];
+  const events = [
+    ...session('a', [{ ...base, sessionId: 'a', kind: 'mood', mood: 'frustrated', score: .9, trigger: 'disabled', time: 3, target: { kind: 'btn', id: 'pay' } }]),
+    ...session('b', [{ ...base, sessionId: 'b', kind: 'business', name: 'purchase', time: 3 }])
+  ];
+  assert.deepEqual(friction(events).find(row => row.signal === 'Frustration'), { signal: 'Frustration', target: 'btn/pay', count: 1 });
+  const { rows, outcome } = moodByStep(events, [{ event: 'page_view' }, { event: 'form_start' }, { event: 'business/purchase' }]);
+  assert.deepEqual(rows.map(row => [row.step, row.reached, row.frustrated]),
+    [['(before first step)', 2, 0], ['page_view', 2, 0], ['form_start', 2, 1], ['business/purchase', 1, 0]]);
+  assert.deepEqual(outcome, { frustrated: { sessions: 1, converted: 0 }, calm: { sessions: 1, converted: 1 } });
+});

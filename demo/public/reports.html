@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reports · Oculus Analytics</title>
+  <link rel="stylesheet" href="/style.css">
+  <style>
+    .explore { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 24px; align-items: start; }
+    .explore-config { position: sticky; top: calc(var(--topbar-h) + 24px); }
+    .explore-config .card-body { display: grid; gap: 16px; }
+    .explore-config .group { display: grid; gap: 12px; padding-top: 16px; border-top: 1px solid var(--divider); }
+    .explore-config .group:first-child { border-top: 0; padding-top: 0; }
+    .explore-config textarea { font-family: var(--mono); font-size: 13px; }
+    .explore-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    #trend-chart { width: 100%; height: auto; display: block; border-radius: var(--radius-s); margin-bottom: 8px; }
+    #report-summary { color: var(--text-muted); font-size: 13px; }
+    #report-note-list { margin: 0; padding: 0; list-style: none; }
+    #report-note-list li { padding: 10px 0; border-bottom: 1px solid var(--divider); font-size: 13px; }
+    #report-note-list li:last-child { border-bottom: 0; }
+    .results-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    @media (max-width: 1023px) {
+      .explore { grid-template-columns: 1fr; }
+      .explore-config { position: static; }
+    }
+  </style>
+  <script type="module" src="/report-ui.js"></script>
+</head>
+<body>
+  <main class="page" id="main">
+    <div class="page-inner">
+      <div class="page-header">
+        <div class="titles">
+          <span class="breadcrumb">Demo store · Explore</span>
+          <h1>Reports</h1>
+          <p class="status-line"><span id="reports-status" role="status">Loading events…</span></p>
+        </div>
+        <div class="page-actions">
+          <button id="copy-query" type="button" class="btn-text">Copy report link</button>
+          <button id="generate" type="button" class="btn-tonal">Generate synthetic sessions</button>
+        </div>
+      </div>
+
+      <div class="explore">
+        <form class="card explore-config" id="report-form" aria-label="Report configuration">
+          <div class="card-header"><div class="titles"><h2>Configure</h2><p>Choose a technique and its variables, then run the report.</p></div></div>
+          <div class="card-body">
+            <div class="group">
+              <label class="field"><span>Technique</span>
+                <select name="report">
+                  <optgroup label="Conversion">
+                    <option value="funnel">Custom funnel</option>
+                    <option value="paths">Path explorer</option>
+                    <option value="segments">Behavioral segments</option>
+                    <option value="mood-steps">Mood by funnel step</option>
+                  </optgroup>
+                  <optgroup label="Retention">
+                    <option value="retention">Retention cohorts</option>
+                    <option value="activity">Return activity and feature adoption</option>
+                    <option value="cohorts">Cohort comparison</option>
+                  </optgroup>
+                  <optgroup label="Trends">
+                    <option value="trends">Daily trends</option>
+                    <option value="weekdays">Weekday comparison</option>
+                  </optgroup>
+                  <optgroup label="Accessibility">
+                    <option value="focus">Keyboard focus paths</option>
+                    <option value="keyboard">Keyboard activation</option>
+                  </optgroup>
+                  <optgroup label="Releases and experiments">
+                    <option value="regressions">Release change analysis</option>
+                    <option value="releases">Release comparison</option>
+                    <option value="variants">Experiment variants</option>
+                  </optgroup>
+                  <optgroup label="Quality">
+                    <option value="health">Integration health</option>
+                    <option value="support">Support requests</option>
+                  </optgroup>
+                </select>
+              </label>
+              <label class="field"><span>Event or feature</span>
+                <input name="event" value="account_created" placeholder="click@signup">
+              </label>
+            </div>
+            <div class="group" data-fields="funnel mood-steps">
+              <label class="field"><span>Funnel steps</span>
+                <textarea name="steps" rows="4">section_visible
+click?
+form_start
+account_created</textarea>
+                <span class="hint">One event per line. Mark optional steps with ?</span>
+              </label>
+              <label class="field"><span>Scope</span><select name="scope"><option value="session">Session</option><option value="visitor">Visitor across sessions</option></select></label>
+              <label class="field"><span>Window in minutes</span><input name="minutes" type="number" min="1" value="1440"></label>
+            </div>
+            <label class="field" data-fields="retention" hidden><span>Start event</span>
+              <input name="anchor" value="first_seen" placeholder="first_seen">
+            </label>
+            <label class="field" data-fields="paths" hidden><span>Direction</span>
+              <select name="direction"><option value="after">After the event</option><option value="before">Before the event</option></select>
+            </label>
+            <label class="field" data-fields="variants cohorts" hidden><span>Exposure event</span>
+              <input name="exposure" value="business/experiment_exposure">
+            </label>
+            <div class="group" data-fields="regressions" hidden>
+              <label class="field"><span>Baseline release</span><input name="baseline" value="baseline"></label>
+              <label class="field"><span>Comparison release</span><input name="compared" value="current"></label>
+            </div>
+            <div class="explore-actions"><button class="btn-filled">Run report</button></div>
+            <div class="group">
+              <label class="field"><span>Saved preset</span><select id="preset-list"><option value="">Select a preset</option></select></label>
+              <label class="field"><span>Preset name</span><input id="preset-name" maxlength="60" placeholder="Signup funnel"></label>
+              <div class="explore-actions"><button type="button" id="save-query">Save preset</button></div>
+            </div>
+          </div>
+        </form>
+
+        <div class="stack">
+          <section class="card" aria-labelledby="report-title">
+            <div class="card-header">
+              <div class="titles"><h2 id="report-title">Results</h2><p id="report-summary" role="status"></p></div>
+              <div class="card-tools">
+                <button type="button" class="btn-small" id="export-chart" hidden>Export PNG</button>
+                <button type="button" class="btn-small" id="export" disabled>Export CSV</button>
+              </div>
+            </div>
+            <div class="card-body">
+              <canvas id="trend-chart" role="img" aria-label="Daily event counts" hidden></canvas>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table"><thead id="report-head"></thead><tbody id="report-body"></tbody></table>
+            </div>
+          </section>
+          <section class="card" aria-labelledby="notes-title">
+            <div class="card-header"><div class="titles"><h2 id="notes-title">Notes for this query</h2><p>Aggregate notes are shared with everyone who opens the same report configuration.</p></div></div>
+            <div class="card-body stack">
+              <ul id="report-note-list" aria-live="polite"></ul>
+              <form id="report-notes" class="row" style="align-items:flex-end">
+                <label class="field" style="flex:1 1 280px"><span>Add a note</span><textarea id="report-note" rows="2" maxlength="500" required></textarea></label>
+                <button>Add note</button>
+              </form>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

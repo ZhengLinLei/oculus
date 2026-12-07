@@ -1,0 +1,64 @@
+# Build and packaging
+
+`npm run build` compiles TypeScript (`tsc`) and bundles the SDK with esbuild (`scripts/bundle.mjs`). The browser runtime is one file; pick the format that fits how you load it.
+
+| Output | Size (gzip) | Use it for |
+| --- | --- | --- |
+| `dist/oculus.min.js` | ~80 KB (~27 KB) | **Production script tag.** Minified classic script. |
+| `dist/oculus.js` | ~148 KB (~37 KB) | The same classic script, readable, for development and debugging. Also what `require('oculus')` loads. |
+| `dist/oculus.mjs` | ~138 KB (~36 KB) | ES module: `import` in bundlers (Vite, webpack, Next.js, Angular CLI) and `<script type="module">`. Tree-shakable. |
+| `dist/react.mjs` | ~2 KB (<1 KB) | React bindings (`oculus/react`). Imports the core from `./oculus.mjs`, so it adds no second copy. |
+| `dist/angular.mjs` | ~4 KB (~1 KB) | Angular bindings (`oculus/angular`). Same approach: no second copy of the core. |
+| `dist/oculus-debug.js` | ~27 KB (~11 KB) | [Debug addon](debug.md) as a classic script. Load after `oculus.js`; defines `window.OculusDebug`. Development and staging only. |
+| `dist/debug.mjs` | ~40 KB (~12 KB) | Debug addon as an ES module (`oculus/debug`). Imports the core from `./oculus.mjs`. |
+| `dist/src/*.d.ts`, `dist/contracts/*.d.ts` | | Type declarations. Not loaded at runtime. |
+| `dist/package.json` | | Marks `dist/` as CommonJS so `require` of the classic script works. |
+
+Each script is self-contained: no dependencies and no extra chunks. `react`, `@angular/core` and `@angular/router` are optional peer dependencies, used only by `oculus/react` and `oculus/angular`. The debug addon is a separate file, so production pages never load it unless you add it.
+
+## Script tag (the usual case)
+
+```html
+<script src="/vendor/oculus.min.js"></script>
+<script>
+  const oculus = new Oculus('/analytics/oculus');
+  // after opt-in:
+  oculus.start('product-detail');
+</script>
+```
+
+The classic scripts define `window.Oculus` (the constructor) and `window.OculusSDK` (every export, such as `OculusSDK.createMoodReader`). From a CDN, `unpkg.com/oculus` and `cdn.jsdelivr.net/npm/oculus` serve `oculus.min.js`. As an ES module without a bundler:
+
+```html
+<script type="module">
+  import { Oculus } from '/vendor/oculus.mjs';
+</script>
+```
+
+## Package imports
+
+| Import | Resolves to |
+| --- | --- |
+| `import { Oculus } from 'oculus'` | `dist/oculus.mjs` |
+| `require('oculus')` | `dist/oculus.js` |
+| `import … from 'oculus/contracts'` | The same files; contract constants and validators are part of every build. |
+| `import … from 'oculus/react'` | `dist/react.mjs` (see [React](react.md)) |
+| `import … from 'oculus/angular'` | `dist/angular.mjs` (see [Angular](angular.md)) |
+| `import … from 'oculus/debug'` | `dist/debug.mjs` (see [Debug addon](debug.md)) |
+| `oculus/debug/browser` | `dist/oculus-debug.js`, the classic debug script. |
+| `oculus/browser`, `oculus/browser.min` | The classic script files, for tools that copy them into a public folder. |
+
+Exports: `Oculus`, `MoodEngine`, `createMoodReader`, `defaultMoodClassifier`, `MOOD_ALERT`, `MOOD_REACTION_START`, `annotate`, `inspectAnnotations`, `componentAttributes`, `confirmedAction`, `bindRoutes`, `bindReactRouter`, `bindVueRouter`, `bindFrameSession`, `requestFrameSession`, plus the [contract](../contracts/README.md) constants and validators.
+
+The reference backend (`server/`) and the shared report maths (`analytics/`) are plain ES modules that run from source and are not part of `dist/`.
+
+## Checks
+
+| Command | What it runs |
+| --- | --- |
+| `npm run typecheck` | `tsc --noEmit` over `src/` and `contracts/`. |
+| `npm test` | Build, then every `test/*.test.mjs` with the Node test runner. |
+| `npm run demo` | Build, then the demo server on port 4173. |
+| `npm run serve` | Build, then the reference backend (`server/start.mjs`). |
+
+The CI workflow (`.github/workflows/ci.yml`) runs typecheck and tests on Node 24 for every push and pull request.

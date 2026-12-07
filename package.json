@@ -1,36 +1,82 @@
 {
   "name": "oculus",
   "version": "0.1.0",
+  "description": "Privacy-first website interaction analytics SDK with on-device mood recognition, a reference backend and dashboards.",
   "type": "module",
   "license": "Apache-2.0",
   "exports": {
     ".": {
       "types": "./dist/src/index.d.ts",
+      "import": "./dist/oculus.mjs",
       "default": "./dist/oculus.js"
+    },
+    "./react": {
+      "types": "./dist/src/react.d.ts",
+      "import": "./dist/react.mjs"
+    },
+    "./angular": {
+      "types": "./dist/src/angular.d.ts",
+      "import": "./dist/angular.mjs"
+    },
+    "./debug": {
+      "types": "./dist/src/debug/index.d.ts",
+      "import": "./dist/debug.mjs"
     },
     "./contracts": {
       "types": "./dist/contracts/index.d.ts",
+      "import": "./dist/oculus.mjs",
       "default": "./dist/oculus.js"
     },
-    "./browser": "./dist/oculus.js"
+    "./browser": "./dist/oculus.js",
+    "./browser.min": "./dist/oculus.min.js",
+    "./debug/browser": "./dist/oculus-debug.js"
   },
   "types": "./dist/src/index.d.ts",
+  "unpkg": "./dist/oculus.min.js",
+  "jsdelivr": "./dist/oculus.min.js",
+  "sideEffects": false,
   "files": [
     "dist",
     "contracts",
     "README.md",
     "LICENSE",
-    "docs"
+    "docs",
+    "examples"
   ],
   "scripts": {
     "build": "tsc && node scripts/bundle.mjs",
-    "demo": "npm run build && node test/server.mjs",
+    "typecheck": "tsc --noEmit",
+    "demo": "npm run build && node demo/server.mjs",
     "test": "npm run build && node --test test/*.test.mjs",
     "serve": "npm run build && node server/start.mjs"
   },
-  "devDependencies": {
-    "typescript": "5.9.3",
-    "esbuild": "0.28.2"
+  "peerDependencies": {
+    "@angular/core": ">=17",
+    "@angular/router": ">=17",
+    "react": ">=18"
   },
-  "unpkg": "./dist/oculus.js"
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "@angular/core": {
+      "optional": true
+    },
+    "@angular/router": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@angular/common": "^20.3.36",
+    "@angular/compiler": "^20.3.36",
+    "@angular/core": "^20.3.36",
+    "@angular/platform-browser": "^20.3.36",
+    "@angular/router": "^20.3.36",
+    "@types/react": "^19.3.3",
+    "esbuild": "0.28.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "rxjs": "^7.8.2",
+    "typescript": "5.9.3"
+  }
 }

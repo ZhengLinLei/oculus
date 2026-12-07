@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { TouchGestures } from '../.oculus-build/src/gestures.js';
-import { friction, funnels, gestureCounts, sectionMaps } from './public/analytics.js';
+import { friction, funnels, gestureCounts, sectionMaps } from '../analytics/analytics.js';
 
 const position = (x, y = 0) => ({ x, y });
 

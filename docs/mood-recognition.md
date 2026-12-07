@@ -1,0 +1,134 @@
+# Mood recognition
+
+Oculus can recognize a few **behavioural states** from how a visitor moves, presses, scrolls and types: `frustrated`, `confused`, `lost` and `away`. The engine is a transparent set of heuristics written for Oculus. It ships no trained model and loads nothing from a third party. Each reading includes the named measures that produced it.
+
+These are descriptions of observed behaviour. They are not emotions, and they are not evidence about a person. Use them to find interface problems: a disabled pay button that people keep pressing, or a form section people circle around. Do not use them to make decisions about individuals.
+
+## Concepts
+
+| State | Typical evidence |
+| --- | --- |
+| `frustrated` | Presses on disabled controls. Rapid repeated presses on one spot or on nothing. Near misses next to a control. Pointer shaking. Deleting and retyping in a field after it was invalid. |
+| `confused` | Circling (orbiting) a spot. Hovering a control for a long time without pressing it. Slowing down and turning back. |
+| `lost` | Returning to the same resting places without pressing. Back-and-forth scrolling. Opening section after section (accordions, disclosures) without completing anything. A long time without progress makes these searching signals count more. A long pause alone, such as reading, is not lost. |
+| `away` | A rule, not a score: the tab is hidden, the pointer has left the window, or nothing has moved for 10–20 s. `away` never raises `reaction`. |
+
+The engine evaluates every 250 ms (`stepMs`) over an 8 s sliding window (`windowMs`). Recent observations weigh more than older ones, so evidence fades within seconds once behaviour calms down.
+
+- **Class strengths** (L, C, F) are saturating weighted sums of named features. See `defaultMoodClassifier` in [src/mood.ts](../src/mood.ts).
+- **Fast signals** (`fast`, 0..1, with `fastKind`) react within a few hundred milliseconds: `disabled` (presses on a disabled control within 1.5 s), `rage` (four or more presses on one spot within 1.2 s; a triple-click to select text stays below this), `shake` (direction reversals at speed within 1 s) and `orbit` (consistent winding of at least ¾ turn within 3 s, in a bounded area, without a press). The first three raise `frustrated` and `orbit` raises `confused`.
+- **Score.** Each state's score is the larger of its class strength and its fast signals. `score` is the dominant state's score.
+- **Mood.** A state is recognized at 0.5. A different state takes over when it is clearly stronger. Once the score falls below 0.4, the state holds for 1 s before it clears. `away` takes precedence once its rule reaches 0.65.
+- **Reaction** (`reaction`, 0..1) is a smoothed value suitable for a CSS variable. It starts to rise at a score of 0.30 (`MOOD_REACTION_START`) and is full at the 0.65 alert line (`MOOD_ALERT`). It rises within about 0.1 s and holds for about 1 s once calm, then decays over about 3 s. It is 0 while away or hidden, and it only follows the states in `reactTo`.
+- **Pace baseline.** The engine keeps a slow moving average of the visitor's pointer speed, which `paceRatio` compares against. The reader stores it in `localStorage` under `baselineKey`. Set `baselineKey: null` to keep it in memory only.
+
+## API
+
+```ts
+import { createMoodReader } from 'oculus';
+
+const reader = createMoodReader({
+  scope: document.querySelector('#checkout')!,   // default: document
+  reactTo: ['frustrated', 'confused'],            // default: frustrated, confused, lost
+  onReading: reading => {
+    if (reading.mood === 'frustrated' && reading.target?.disabled) showWhyDisabled(reading.target);
+  }
+});
+reader.start();
+// ...
+reader.stop();
+```
+
+The reader sets the CSS variable `--mood` (the reaction) and the attribute `data-mood` (the current state, removed when there is none) on the scope element. For a document scope, it uses `document.documentElement`. Pass `reflect: false` to read without touching the page, as the [debug addon](debug.md) does.
+
+```css
+[data-mood="frustrated"] .help-hint { opacity: var(--mood); }
+```
+
+Each `MoodReading` contains `time`, `mood`, `score`, `reaction`, `scores` (`lost`, `confused`, `away`, `frustrated`), `fast`, `fastKind`, `pointer` (client pixels and 0..1 within the scope), `target` (the control last pressed within 2 s or under the pointer: label, tag, disabled, invalid and rectangle) and `features`.
+
+| Feature | Meaning |
+| --- | --- |
+| `speed`, `paceRatio` | Mean pointer speed over the last second (px/s), and the same relative to the personal baseline. |
+| `straightness`, `wiggle`, `jerk` | Displacement ÷ path length, share of sharp turns, and relative change in speed between segments. |
+| `shake`, `circling`, `orbit`, `turnBacks`, `hoverMs` | Movement patterns described above. `circling` counts turns. |
+| `revisits` | Returns to an earlier resting place after resting somewhere at least 200 px away, without a press there. |
+| `pressesSameSpot`, `pressesOnNothing`, `disabledPresses`, `nearMisses`, `sectionsOpened` | Press patterns. Counts are recency-weighted. |
+| `scrollReversals` | Changes of scroll direction after a leg of at least 80 px. |
+| `deletes`, `invalidRetypes` | Deletion keys, and keys typed into a field that is `:invalid` or `aria-invalid`. |
+| `msSinceProgress`, `idleMs`, `hidden`, `outside` | Time since the last progress (an enabled, non-disclosure control pressed, a submit, a valid change, or navigation), time since any activity, and the away inputs. |
+
+### Pure engine
+
+`MoodEngine` has no DOM dependency, so it can run in tests, in a worker or over recorded data:
+
+```ts
+import { MoodEngine } from 'oculus';
+
+const engine = new MoodEngine();
+engine.push({ type: 'press', time: 0, x: 450, y: 320, interactive: false,
+  target: { label: 'Pay', tag: 'button', disabled: true, invalid: false, rect: { x: 400, y: 300, width: 120, height: 40 } } });
+const reading = engine.evaluate(250);
+```
+
+Observations are `move` (optionally with the control under the pointer as `target`), `press`, `scroll` (`dy`), `key` (`deletion`, `invalidField`), `progress`, `visibility`, `leave` and `enter`.
+
+## Mood lab
+
+The demo includes a visual test bench at `/mood` (`npm run demo`, then open http://127.0.0.1:4173/mood). Its stage is a sample checkout with an order list, an FAQ, validated fields, a terms checkbox and a **Pay $97.54** button that stays disabled until the terms are accepted.
+
+- **Overlay.** Corner brackets and a crosshair follow the pointer. A chip shows the state and score (`FRUSTRATED-0.95`). Below it are the normalized pointer position (`X.524 Y.453`) and the scores `L` lost, `C` confused, `A` away and `F` frustrated, plus `I`, the reaction. A leader line points to the target with its tag, label and flags (`▸ BUTTON-PAY-$97.54 · DISABLED`). The overlay carries `data-mood-ignore`, so the reader ignores it.
+- **UI state.** 1 Neutral, 2 Confused and 3 Frustrated follow the live reading (Auto), or you can pin one with keys 1–3 (0 returns to Auto). The checkout reacts the way an integration might: when confused it dims the disabled Pay button and draws attention to the terms; when frustrated it highlights the checkbox and shows *Accept the terms to enable payment*. Reactions change only colour, opacity and outline, so nothing moves under the pointer.
+- **Scenarios.** *Rage-click disabled Pay*, *Shake pointer*, *Circle the button*, *Wander & scroll (lost)* and *Calm checkout* replay scripted traces with real pointer, mouse, click and scroll events and an animated cursor.
+- **Side panel.** The live reading, a 30-second chart of the reaction and each score, the feature values the classifier saw, and a log of state transitions.
+- **Telemetry.** The *Send readings to Oculus* switch creates `new Oculus('/api', { mood: { scope: stage } })` and grants mood consent, so recognized states appear in the dashboard's Mood section.
+
+Keep the tab visible while testing. A hidden tab is correctly read as `away`, and browsers throttle its timers.
+
+## Telemetry
+
+Mood telemetry is **off by default**. It needs both the constructor option and a separate consent call:
+
+```ts
+const tracker = new Oculus('/analytics/oculus', { mood: true }); // or MoodReaderOptions
+tracker.start('checkout');
+tracker.consent({ mood: true });  // only after the visitor has agreed to this specific processing
+tracker.consent({ mood: false }); // withdraw: recognition stops at once
+```
+
+When a reported state (`frustrated`, `confused` or `lost`, limited by `reactTo`) starts, the SDK emits a `mood` event with `mood`, `score` (two decimals), an optional `trigger` (the fast signal) and the annotated Oculus target at that spot, if any. When the state ends, changes, or the page view ends, it emits `mood_end` with the same `mood` and `durationMs`. `away` is never reported. The receiver validates both event kinds. See the [HTTP contract](../contracts/README.md).
+
+The demo's `analytics/mood-analytics.js` exports `moodSummary(events)`, which returns totals by state and trigger, the top targets, affected sessions and a daily timeline. The reference backend's operations report adds a `frustration_increase` alert when the share of sessions with frustration rises. That alert uses the same minimum audience and alert cooldown as the other alerts.
+
+## Privacy
+
+- Only positions, timings and element facts are read: tag, `disabled`, `aria-disabled`, `:invalid`/`aria-invalid` and an accessible label (`aria-label`, `aria-labelledby`, an associated `<label>`, `title`, a field's `placeholder` or `name`, or a control's own text). Field values and keystroke contents are never read. For keys, only whether the key deletes is recorded.
+- The labels and rectangles stay in the browser. Telemetry sends only the state, score, trigger and the integrator's own Oculus annotation.
+- Exclude any subtree with `data-mood-ignore` (configurable with `ignoreSelector`). The SDK's `oculus-exclude` and `excludedIds` also apply to reported targets.
+- Inferring a visitor's state can be regulated processing. For example, emotion recognition is restricted in some workplace and education settings under the EU AI Act. The consent step is separate for that reason. Describe the processing in your privacy notice, keep it optional, and do not use it to profile individuals.
+- `start()` does nothing when the browser sends Global Privacy Control. Set `honorGlobalPrivacyControl: false` only if you have another lawful basis.
+
+## Limits
+
+- The weights are hand-tuned and have not been validated against labelled sessions. Treat scores as relative indicators, and compare them across releases or pages rather than reading them as absolutes.
+- Touch input has no hover, so hover-based confusion and pointer-leave rules apply to mouse and pen only.
+- Disabled controls often receive no pointer events. The reader hit-tests the press position with `elementFromPoint`, which can fail under overlays.
+- Assistive-technology users and keyboard-only users produce few of these signals. Their absence means nothing.
+- `lost` needs several seconds of evidence. `frustrated` and `confused` can be recognized within about 0.5 s from fast signals.
+
+## Plugging in an external classifier
+
+Pass `classifier` to replace the built-in class strengths. It receives the `features` record and returns strengths or probabilities from 0 to 1 for `none`, `lost`, `confused` and `frustrated`. Missing classes count as 0. Fast signals, the `away` rule, mood selection and the reaction smoothing still apply. If the classifier throws, the built-in strengths are used for that step.
+
+```ts
+import { createMoodReader, defaultMoodClassifier } from 'oculus';
+
+const reader = createMoodReader({
+  classifier: features => {
+    const scores = myModel.predict(features); // e.g. a small logistic regression trained on consented, labelled sessions
+    return { ...defaultMoodClassifier(features), lost: scores.lost };
+  }
+});
+```
+
+Train and validate any model on consented, labelled data with a held-out set (see `server/calibration.mjs` for the calibration approach Oculus uses for conversion models). Keep the model small and synchronous, because it runs every `stepMs`.

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { replayBranches, sessionReplay } from './public/replay.js';
+import { replayBranches, sessionReplay } from '../demo/public/replay.js';
 
 test('plays, seeks, and switches page views without mixing trajectories', t => {
   const circles = [];

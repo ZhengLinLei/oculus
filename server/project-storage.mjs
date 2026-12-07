@@ -1,34 +1,12 @@
-import { createHash, randomUUID } from 'node:crypto';
-import { open, readFile, readdir, rename, rm } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { open, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
+import { readJson, writeAtomic } from './core/files.mjs';
 
 const DAY_MS = 86_400_000;
 const partitionName = /^day-\d+-[a-f0-9]{64}\.json$/;
 
-async function readJson(path) {
-  try {
-    return JSON.parse(await readFile(path, 'utf8'));
-  } catch (error) {
-    if (error.code === 'ENOENT') return undefined;
-    throw error;
-  }
-}
-
-async function syncedWrite(path, contents) {
-  const temporary = path + '.' + randomUUID() + '.tmp';
-  try {
-    const file = await open(temporary, 'wx', 0o600);
-    try {
-      await file.writeFile(contents);
-      await file.sync();
-    } finally {
-      await file.close();
-    }
-    await rename(temporary, path);
-  } finally {
-    await rm(temporary, { force: true });
-  }
-}
+const syncedWrite = (path, contents) => writeAtomic(path, contents, { sync: true });
 
 async function syncDirectory(folder) {
   const directory = await open(folder, 'r');

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { csv, funnelReport, retentionReport, variants } from './public/reports.js';
-import { syntheticBatches } from './synthetic.mjs';
+import { csv, funnelReport, retentionReport, variants } from '../analytics/reports.js';
+import { syntheticBatches } from '../demo/synthetic.mjs';
 
 const day = 86_400_000;
 const event = (kind, time, sessionId = '1', extra = {}) => ({ kind, time, sessionId, visitorId: 'v', ...extra });
@@ -36,7 +36,7 @@ test('CSV escapes cells and neutralizes spreadsheet formulas', () => {
 });
 
 test('keyboard transitions stay within a page view and count associated activations', async () => {
-  const { keyboardNavigation } = await import('./public/reports.js');
+  const { keyboardNavigation } = await import('../analytics/reports.js');
   const focus = (id, time, direction, view = 'same') => event('focus', time, '1', {
     page: 'checkout', pageViewId: view, target: { kind: 'btn', id }, input: 'keyboard', direction
   });
@@ -51,7 +51,7 @@ test('keyboard transitions stay within a page view and count associated activati
 });
 
 test('release analysis matches declared changed sections and keeps first-observed historical markers', async () => {
-  const { releaseDeltas, timelineMarkers } = await import('./public/reports.js');
+  const { releaseDeltas, timelineMarkers } = await import('../analytics/reports.js');
   const all = [];
   for (const [release, converted] of [['baseline', true], ['current', false]]) {
     for (let index = 0; index < 10; index++) {
@@ -73,7 +73,7 @@ test('release analysis matches declared changed sections and keeps first-observe
 });
 
 test('weights session funnels and point density by their inclusion probabilities', async () => {
-  const { eventWeight, sectionMaps } = await import('./public/analytics.js');
+  const { eventWeight, sectionMaps } = await import('../analytics/analytics.js');
   const first = [
     event('page_view', 100, 'a', { sessionRate: .25 }),
     event('account_created', 120, 'a', { sessionRate: .25 })

@@ -77,6 +77,9 @@ test('visitor retention purges aged events, audience thresholds hide small group
   assert.equal(receipt.result.accepted, events.length);
   assert.deepEqual((await send(handler, 'GET', path + '/health', tokens.report)).result, []);
   assert.deepEqual((await send(handler, 'GET', path + '/rollups', tokens.report)).result, []);
+  assert.deepEqual((await send(handler, 'GET', path + '/mood', tokens.report)).result, { suppressed: true, minimumAudience: 2 });
+  assert.equal((await send(handler, 'GET', path + '/report-events', tokens.report)).status, 403);
+  assert.equal((await send(handler, 'GET', path + '/report-events', tokens.history)).status, 200);
   assert.deepEqual((await send(handler, 'GET', path + '/section-map?page=docs&release=current&section=hero', tokens.report)).result,
     { size: 12, maps: [] });
   assert.equal((await send(handler, 'PUT', path + '/support?status=resolved&id=' + privateTicket.id, tokens.report)).status, 404);
@@ -87,4 +90,13 @@ test('visitor retention purges aged events, audience thresholds hide small group
   assert.equal((await send(restarted, 'GET', path + '/support', tokens.report)).result.length, 1);
   const old = await send(restarted, 'POST', path + '/events', tokens.ingest, { version: 1, visitorId, sessionId, events: [events[0]] });
   assert.equal(old.result.accepted, 0);
+});
+
+test('the reference backend serves the operations console from server/console', async () => {
+  const handler = await projectHandler({ directory: await mkdtemp(join(tmpdir(), 'oculus-console-')), projects: [] });
+  for (const path of ['/operations', '/operations.js', '/style.css', '/shell.js']) {
+    let status;
+    await handler({ method: 'GET', url: path, headers: {} }, { writeHead(code) { status = code; }, end() {} });
+    assert.equal(status, 200, path);
+  }
 });

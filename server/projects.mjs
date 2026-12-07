@@ -7,16 +7,19 @@ import { supportTickets } from './support.mjs';
 import { sectionReferences } from './references.mjs';
 import { projectStorage } from './project-storage.mjs';
 import { operationalReport, startOperations } from './operations.mjs';
-import { telemetryLabel } from 'oculus/contracts';
-import { sectionMaps, viewportGroup } from '../test/public/analytics.js';
-import { demoHandler } from '../test/server.mjs';
+import { isLabel } from 'oculus/contracts';
+import { sectionMaps, viewportGroup } from '../analytics/analytics.js';
+import { moodSummary } from '../analytics/mood-analytics.js';
+import { eventApi } from './core/event-api.mjs';
+import { json } from './core/http.mjs';
 
 const slug = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const routes = new Map([
   ['POST /events', 'ingest'],
   ['GET /version', 'ingest'],
   ['GET /sessions', 'history'],
-  ['GET /report-events', 'report'],
+  ['GET /report-events', 'history'],
+  ['GET /mood', 'report'],
   ['GET /metrics', 'report'],
   ['GET /health', 'report'],
   ['GET /rollups', 'report'],
@@ -35,10 +38,17 @@ const routes = new Map([
   ['PUT /retention', 'admin']
 ]);
 
-function json(response, status, value) {
-  response.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-  response.end(JSON.stringify(value));
-}
+const DAY_MS = 86_400_000;
+/** The operations dashboard is the one browser page the reference backend serves. */
+const dashboardAssets = new Map([
+  ['/operations', ['operations.html', 'text/html']],
+  ['/operations.js', ['operations.js', 'text/javascript']],
+  ['/style.css', ['style.css', 'text/css']],
+  ['/shell.js', ['shell.js', 'text/javascript']]
+]);
+const dashboardDirectory = new URL('./console/', import.meta.url);
+/** Client clocks may be wrong; event times are clamped to within a day of the server clock. */
+const CLOCK_SKEW_MS = DAY_MS;
 
 function authenticated(header, token) {
   if (typeof header !== 'string' || typeof token !== 'string' || !token) return false;
@@ -79,9 +89,10 @@ export async function projectHandler({ directory, projects, authorizeHistory, sc
     const fingerprint = createHash('sha256').update(JSON.stringify({ retentionDays, minimumAudience, registry: project.registry })).digest('hex');
     const storage = await projectStorage(folder, fingerprint);
     const retention = await visitorRetention(join(folder, 'retention.json'), retentionDays);
-    const handler = demoHandler({
-      demo: false, initialEvents: storage.events(), registry: project.registry,
-      retentionMs: retentionDays * 86400_000, retentionFor: retention.millisecondsFor, hasRetentionOverrides: retention.hasOverrides, minimumAudience, commit: storage.commit
+    const api = eventApi({
+      initialEvents: storage.events(), registry: project.registry, retentionMs: retentionDays * DAY_MS,
+      retentionFor: retention.millisecondsFor, hasRetentionOverrides: retention.hasOverrides, minimumAudience,
+      commit: storage.commit, clockSkewMs: CLOCK_SKEW_MS
     });
     const loadEvents = () => {
       const now = Date.now();
@@ -91,13 +102,10 @@ export async function projectHandler({ directory, projects, authorizeHistory, sc
     const references = await sectionReferences(join(folder, 'references'));
     const accessPath = join(folder, 'access.ndjson');
     const support = await supportTickets(loadEvents, join(folder, 'support.json'));
-    mounted.set(key, { handler, project, loadEvents, notes, references, support, retention, accessPath, audit: storage.audit });
+    mounted.set(key, { api, project, loadEvents, notes, references, support, retention, accessPath, audit: storage.audit });
     if (schedule) {
       const purge = setInterval(() => {
-        handler({ method: 'POST', url: '/api/purge' }, {
-          writeHead(code) { if (code !== 200) console.error('Project retention purge failed:', code); },
-          end() {}, destroy() {}
-        }).catch(error => console.error('Project retention purge failed:', error.message));
+        api.purge().catch(error => console.error('Project retention purge failed:', error.message));
       }, 3600_000);
       purge.unref();
     }
@@ -106,7 +114,10 @@ export async function projectHandler({ directory, projects, authorizeHistory, sc
     }
   }
 
-  const dashboard = demoHandler({ demo: false });
+  async function dashboard(response, [file, type]) {
+    response.writeHead(200, { 'Content-Type': type + '; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+    response.end(await readFile(new URL(file, dashboardDirectory)));
+  }
   return async (request, response) => {
     const url = new URL(request.url, 'http://localhost');
     const parts = url.pathname.split('/');
@@ -115,9 +126,8 @@ export async function projectHandler({ directory, projects, authorizeHistory, sc
     const entry = parts[1] === 'api' && parts[2] === 'projects' && mounted.get(key);
     const role = routes.get(request.method + ' ' + local);
     if (!entry || !role) {
-      if (request.method === 'GET' && ['/operations', '/operations.js', '/style.css'].includes(url.pathname)) {
-        return dashboard(request, response);
-      }
+      const asset = request.method === 'GET' && dashboardAssets.get(url.pathname);
+      if (asset) return dashboard(response, asset);
       return json(response, 404, { error: 'Unknown project route' });
     }
     const { project } = entry;
@@ -133,7 +143,7 @@ export async function projectHandler({ directory, projects, authorizeHistory, sc
     if (local === '/section-map') {
       const [page, section, release] = ['page', 'section', 'release'].map(key => url.searchParams.get(key));
       const metric = url.searchParams.get('metric') ?? 'click';
-      if (![page, section, release].every(label => label !== null && telemetryLabel.test(label)) ||
+      if (![page, section, release].every(label => isLabel(label)) ||
           !['pointer', 'pointer_down', 'click'].includes(metric)) {
         return json(response, 400, { error: 'Invalid section map selector' });
       }
@@ -153,6 +163,14 @@ export async function projectHandler({ directory, projects, authorizeHistory, sc
         .filter(row => visitors.get(row.group).size >= (project.minimumAudience ?? 1));
       return json(response, 200, { size: 12, maps });
     }
+    if (local === '/mood') {
+      const minimum = project.minimumAudience ?? 1;
+      const moods = entry.loadEvents().filter(event => event.kind === 'mood');
+      if (new Set(moods.map(event => event.visitorId)).size < minimum) return json(response, 200, { suppressed: true, minimumAudience: minimum });
+      const summary = moodSummary(moods);
+      summary.topTargets = summary.topTargets.filter(row => row.count >= minimum);
+      return json(response, 200, summary);
+    }
     if (local === '/reference') return entry.references(request, response, url);
     if (local === '/support') return entry.support(request, response, url);
     if (local === '/notes') return handleNotes(request, response, entry.notes, url);
@@ -168,15 +186,13 @@ export async function projectHandler({ directory, projects, authorizeHistory, sc
         if (error instanceof RangeError) return json(response, 400, { error: error.message });
         throw error;
       }
-      request.method = 'POST';
-      request.url = '/api/purge';
-      return entry.handler(request, response);
+      return json(response, 200, { removed: await entry.api.purge() });
     }
     if (local === '/audit') {
       const audit = [...await accessEntries(entry.accessPath), ...entry.audit()].sort((a, b) => a.time - b.time);
       return json(response, 200, audit);
     }
-    request.url = '/api' + (local === '/report-events' ? '/demo/events' : local) + url.search;
-    return entry.handler(request, response);
+    const apiUrl = new URL('/api' + (local === '/report-events' ? '/events' : local) + url.search, 'http://localhost');
+    if (!await entry.api.handle(request, response, apiUrl)) json(response, 404, { error: 'Unknown project route' });
   };
 }

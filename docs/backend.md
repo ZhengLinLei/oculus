@@ -1,5 +1,7 @@
 # Reference backend
 
+Oculus is a frontend SDK; storage and reporting belong to the integrating application. This reference backend is example code showing one complete way to do it. For a smaller starting point, see the [SQLite receiver and warehouse export examples](../examples/README.md).
+
 The local demo runs entirely in memory. The reference service persists project events on disk and serves separate credentials for ingestion, history, reporting and administration.
 
 ## Start a project
@@ -33,8 +35,8 @@ The service defaults to loopback port 4174. Its project endpoint is `/api/projec
 | Scope | Methods and suffixes |
 | --- | --- |
 | Ingest | `POST /events`, `GET /version` |
-| History | `GET /sessions?visitorId=…` |
-| Report | `GET /report-events`, `GET /metrics`, `GET /rollups?days=30`, `GET /operations`, `GET /health`, `GET /support`, `PUT /support?id=…&status=…`, `GET /notes?query=…`, `POST /notes`, `GET /reference`, `GET /section-map` |
+| History | `GET /sessions?visitorId=…`, `GET /report-events` (raw events) |
+| Report | `GET /mood`, `GET /metrics`, `GET /rollups?days=30`, `GET /operations`, `GET /health`, `GET /support`, `PUT /support?id=…&status=…`, `GET /notes?query=…`, `POST /notes`, `GET /reference`, `GET /section-map` |
 | Admin | `GET /visitor?visitorId=…`, `DELETE /visitor?visitorId=…`, `GET /audit`, `POST /purge`, `PUT /retention?visitorId=…&days=…`, `PUT /reference` |
 
 Send the role token as `Authorization: Bearer …`. All storage is isolated by workspace, site and environment. The support queue includes consented replay attachments and supports open, in-review and resolved states. Report notes use a SHA-256 query key and a short text note. They persist separately from visitor events and should describe aggregate results. Supply a project-specific registry under `registry` when you extend the business event vocabulary.
@@ -49,7 +51,7 @@ The project excludes events older than its retention period from reports and rem
 
 ## Persistence and deployment
 
-The backend serializes commits and checks duplicate event IDs. It publishes an atomic manifest that points to per-UTC-day partitions and rewrites only changed partitions. An older `events.json` is migrated on startup. Back up the data directory before downgrading or upgrading, and use one process per directory. The reference service keeps session indexes and daily aggregates in memory, and large ingest workloads may still require an external queue and database.
+The backend serializes commits and checks duplicate event IDs. Event times more than 24 hours ahead of the server clock are stored at the receipt time. Request bodies over the route limit are refused with 413 and the connection is closed without reading the rest. It publishes an atomic manifest that points to per-UTC-day partitions and rewrites only changed partitions. An older `events.json` is migrated on startup. Back up the data directory before downgrading or upgrading, and use one process per directory. The reference service keeps session indexes and daily aggregates in memory, and large ingest workloads may still require an external queue and database.
 
 The repository’s container recipe builds the SDK and serves the project API.
 
@@ -61,7 +63,7 @@ Mount the private config and a writable data directory. Set `OCULUS_CONFIG` to t
 
 ## Operations
 
-Add an optional `operations` object to a project with an `intervalMs`, `directory`, `periodMs`, `minimum` session count and `threshold` rate change. The backend compares recent and prior windows for conversion, form abandonment and friction. If you configure a `webhook`, supply an HTTPS endpoint controlled by your organization. The scheduler sends only aggregate alerts and leaves the delivery path inactive by default. Read the current comparison from `GET /operations` or read scheduled CSV files from the configured directory.
+Add an optional `operations` object to a project with an `intervalMs`, `directory`, `periodMs`, `minimum` session count and `threshold` rate change. The backend compares recent and prior windows for conversion, form abandonment, friction and the share of sessions with a recognized frustration state (`frustration_increase`, from [mood events](mood-recognition.md)). If you configure a `webhook`, supply an HTTPS endpoint controlled by your organization. The scheduler sends only aggregate alerts and leaves the delivery path inactive by default. A finding kind is delivered at most once per `alertCooldownMs`, which defaults to 24 hours. Read the current comparison from `GET /operations` or read scheduled CSV files from the configured directory.
 
 
 ## Operations dashboard and screenshot references

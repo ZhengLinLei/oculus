@@ -1,0 +1,220 @@
+import { MoodEngine } from './mood.js';
+import type { MoodClassifier, MoodName, MoodObservation, MoodReading, MoodTarget } from './mood.js';
+
+export interface MoodReaderOptions {
+  scope?: Element | Document;
+  stepMs?: number;
+  windowMs?: number;
+  /** Moods that raise `reaction`; default frustrated, confused and lost. */
+  reactTo?: MoodName[];
+  /** localStorage key for the personal pace baseline; null keeps it in memory only. */
+  baselineKey?: string | null;
+  /** Elements inside matching subtrees are not observed. */
+  ignoreSelector?: string;
+  /** Write `data-mood` and `--mood` on the scope element. Default true; developer tools pass false. */
+  reflect?: boolean;
+  /** Optional external model; see docs/mood-recognition.md. */
+  classifier?: MoodClassifier;
+  onReading?: (reading: MoodReading) => void;
+  clock?: () => number;
+}
+
+export interface MoodReader {
+  start(): void;
+  stop(): void;
+  read(): MoodReading;
+}
+
+const INTERACTIVE = 'button, a[href], input, select, textarea, summary, label, [role="button"], [role="link"], ' +
+  '[role="checkbox"], [role="tab"], [role="menuitem"], [contenteditable=""], [contenteditable="true"]';
+const FIELDS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
+const MOVE_INTERVAL_MS = 16;
+const BASELINE_SAVE_STEPS = 40;
+const MAX_LABEL = 60;
+
+const trimmed = (value: string | null | undefined) => value?.replace(/\s+/g, ' ').trim().slice(0, MAX_LABEL) || '';
+
+/** An accessible label from attributes, associated labels or a control's own content; never a field's value. */
+function labelOf(element: Element): string {
+  const labelledBy = element.getAttribute('aria-labelledby');
+  const field = FIELDS.has(element.tagName) || element.hasAttribute('contenteditable');
+  const labels = (element as HTMLInputElement).labels;
+  return trimmed(element.getAttribute('aria-label')) ||
+    trimmed(labelledBy ? document.getElementById(labelledBy.split(' ')[0])?.textContent : '') ||
+    trimmed(labels?.[0]?.textContent) || trimmed(element.getAttribute('title')) ||
+    (field ? trimmed(element.getAttribute('placeholder')) || trimmed(element.getAttribute('name')) : trimmed(element.textContent)) ||
+    element.tagName.toLowerCase();
+}
+
+function isDisabled(element: Element): boolean {
+  return element.matches(':disabled') || element.closest('[aria-disabled="true"]') !== null;
+}
+
+function isInvalid(element: Element): boolean {
+  return element.matches(':invalid') || element.getAttribute('aria-invalid') === 'true';
+}
+
+function describe(element: Element): MoodTarget {
+  const rect = element.getBoundingClientRect();
+  return {
+    label: labelOf(element), tag: element.tagName.toLowerCase(), disabled: isDisabled(element), invalid: isInvalid(element),
+    rect: { x: Math.round(rect.left), y: Math.round(rect.top), width: Math.round(rect.width), height: Math.round(rect.height) }
+  };
+}
+
+function readBaseline(key: string | null): number | undefined {
+  if (!key) return;
+  try {
+    const value = Number(localStorage.getItem(key));
+    return Number.isFinite(value) && value > 0 ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Observes pointer, scroll, keyboard and visibility in `scope`, evaluates a MoodEngine every `stepMs`,
+ * and exposes the result as `--mood` (reaction) and `data-mood` on the scope element.
+ */
+export function createMoodReader(options: MoodReaderOptions = {}): MoodReader {
+  const scope = options.scope ?? document;
+  const scopeIsDocument = !(typeof Element !== 'undefined' && scope instanceof Element);
+  const root = (scopeIsDocument ? (scope as Document).documentElement : scope) as HTMLElement;
+  const clock = options.clock ?? (() => performance.now());
+  const ignoreSelector = options.ignoreSelector ?? '[data-mood-ignore]';
+  const reflect = options.reflect !== false;
+  const baselineKey = options.baselineKey === undefined ? 'oculus.mood-baseline' : options.baselineKey;
+  const engine = new MoodEngine({
+    windowMs: options.windowMs, reactTo: options.reactTo, classifier: options.classifier,
+    baselineSpeed: readBaseline(baselineKey),
+    bounds: () => {
+      const rect = root.getBoundingClientRect?.();
+      return rect ? { x: rect.left, y: rect.top, width: rect.width, height: rect.height } : null;
+    }
+  });
+  let listeners: AbortController | undefined;
+  let timer: number | undefined;
+  let steps = 0;
+  let lastMove = -Infinity;
+  let hovered: { element: Element; target: MoodTarget } | undefined;
+  let last: MoodReading | undefined;
+  const scrollPositions = new WeakMap<object, number>();
+
+  const ignored = (node: EventTarget | null) => node instanceof Element && node.closest(ignoreSelector) !== null;
+  const interactiveAt = (node: EventTarget | null) => node instanceof Element ? node.closest(INTERACTIVE) : null;
+  const push = (observation: MoodObservation) => engine.push(observation);
+
+  function saveBaseline(): void {
+    if (!baselineKey) return;
+    try {
+      localStorage.setItem(baselineKey, String(Math.round(engine.baselineSpeed)));
+    } catch {
+      // Memory-only baseline.
+    }
+  }
+
+  function apply(reading: MoodReading): void {
+    last = reading;
+    if (reflect) {
+      root.style?.setProperty('--mood', String(reading.reaction));
+      if (reading.mood) root.setAttribute('data-mood', reading.mood);
+      else root.removeAttribute('data-mood');
+    }
+    try {
+      options.onReading?.(reading);
+    } catch {
+      // A consumer callback must not stop recognition.
+    }
+  }
+
+  function step(): void {
+    apply(engine.evaluate(clock()));
+    if (++steps % BASELINE_SAVE_STEPS === 0) saveBaseline();
+  }
+
+  const move = (event: PointerEvent) => {
+    const time = clock();
+    if (time - lastMove < MOVE_INTERVAL_MS || ignored(event.target)) return;
+    lastMove = time;
+    const control = interactiveAt(event.target);
+    if (!control) hovered = undefined;
+    else if (hovered?.element !== control) hovered = { element: control, target: describe(control) };
+    push({ type: 'move', time, x: event.clientX, y: event.clientY, target: hovered?.target ?? null });
+  };
+
+  const press = (event: PointerEvent) => {
+    if (!event.isPrimary) return;
+    // Disabled controls may not receive pointer events, so hit-test the position instead.
+    const hit = document.elementFromPoint?.(event.clientX, event.clientY) ?? (event.target instanceof Element ? event.target : null);
+    if (ignored(hit) || ignored(event.target)) return;
+    const control = interactiveAt(hit);
+    const target = control ? describe(control) : null;
+    const time = clock();
+    const interactive = !!control && !target!.disabled;
+    push({ type: 'press', time, x: event.clientX, y: event.clientY, target, interactive });
+    // Disclosures (accordions, menus) open more content rather than complete anything.
+    if (interactive && !control!.matches('summary, [aria-expanded], label, input, select, textarea')) push({ type: 'progress', time });
+  };
+
+  const scroll = (event: Event) => {
+    const source = event.target;
+    if (ignored(source)) return;
+    const element = source instanceof Element ? source : document.scrollingElement ?? document.documentElement;
+    const position = element.scrollTop;
+    const previous = scrollPositions.get(element);
+    scrollPositions.set(element, position);
+    hovered = undefined;
+    if (previous !== undefined && position !== previous) push({ type: 'scroll', time: clock(), dy: position - previous });
+  };
+
+  const key = (event: KeyboardEvent) => {
+    if (ignored(event.target)) return;
+    const field = event.target instanceof Element ? event.target : null;
+    // Only whether the key deletes is read; the key itself is not kept.
+    push({ type: 'key', time: clock(), deletion: event.key === 'Backspace' || event.key === 'Delete', invalidField: !!field && isInvalid(field) });
+  };
+
+  const progress = (event: Event) => {
+    if (event.type === 'change' && (ignored(event.target) || event.target instanceof Element && isInvalid(event.target))) return;
+    push({ type: 'progress', time: clock() });
+  };
+
+  const leave = (event: PointerEvent) => {
+    if (event.pointerType === 'touch') return;
+    if (scopeIsDocument ? !event.relatedTarget : event.target === scope) push({ type: 'leave', time: clock() });
+  };
+
+  return {
+    start() {
+      if (listeners) return;
+      listeners = new AbortController();
+      const listen = { signal: listeners.signal, passive: true, capture: true };
+      scope.addEventListener('pointermove', move as EventListener, listen);
+      scope.addEventListener('pointerdown', press as EventListener, listen);
+      scope.addEventListener('scroll', scroll, listen);
+      scope.addEventListener('keydown', key as EventListener, listen);
+      scope.addEventListener('submit', progress, listen);
+      scope.addEventListener('change', progress, listen);
+      scope.addEventListener(scopeIsDocument ? 'pointerout' : 'pointerleave', leave as EventListener, listen);
+      window.addEventListener('hashchange', progress, listen);
+      window.addEventListener('popstate', progress, listen);
+      document.addEventListener('visibilitychange', () => push({ type: 'visibility', time: clock(), hidden: document.hidden }), listen);
+      if (document.hidden) push({ type: 'visibility', time: clock(), hidden: true });
+      timer = window.setInterval(step, options.stepMs ?? 250);
+    },
+    stop() {
+      if (!listeners) return;
+      listeners.abort();
+      listeners = undefined;
+      window.clearInterval(timer);
+      saveBaseline();
+      if (reflect) {
+        root.style?.removeProperty('--mood');
+        root.removeAttribute('data-mood');
+      }
+    },
+    read() {
+      return listeners && last ? last : engine.evaluate(clock());
+    }
+  };
+}

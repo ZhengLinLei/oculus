@@ -5,6 +5,7 @@
 - **Funnel.** The ordered signup stages are section exposure, click or open, form start, and account creation. Each row groups observed sessions by viewport width, first observed pointer type and visit status. Device labels describe the captured viewport and input. The first session in the loaded dataset is the first observed visit.
 - **Friction.** Repeated activation means three pointer clicks or taps on an annotated control within one second and within 24 CSS pixels of the final activation. A quick return is an A → B → A sequence within five seconds of reaching B. An annotated form starts on first edit and counts as abandoned if the page is left before a submit event. Forms can submit without completing a server-side action. Use `track('account_created')` after the application confirms completion.
 - **Touch gestures.** A swipe moves at least 48 CSS pixels in up to 650 ms. A long press lasts at least 600 ms and stays within 12 CSS pixels of its start. A pinch is a two-contact distance change of at least 15%. The gesture pad lets browsers deliver these interactions to the demo. Capture in a regular page depends on the page's native touch behavior.
+- **Mood.** Scorecards for frustrated, confused and lost moments and the share of sessions affected, a stacked daily chart, triggers (rage, disabled, shake, orbit) and the annotated targets where states began. Replay shows mood markers on its timeline. Friction lists each state as a signal for its target. The reference backend serves the same summary at `GET /mood`, suppressed below the project's minimum audience.
 - **Section heatmaps.** Positions use the nearest annotated section's bounding box at event time and are relative to that section. The panel groups samples by viewport width: compact under 600 px, medium from 600 through 1023 px, wide at 1024 px and above. Heatmap color scales are local to each group. Compare the displayed counts for absolute volume.
 
 
@@ -15,10 +16,11 @@ Open **Reports** from the demo dashboard. Use **Generate synthetic sessions** to
 | Report | What you can analyze | What you need to supply |
 | --- | --- | --- |
 | Custom funnel | Ordered conversion stages, same-session versus cross-session completion, median and p90 time, recovery after abandonment | Event kinds or `business/name`, optionally with `@target-id`. Mark optional steps with `?`. Choose a time window. |
+| Mood by funnel step | Frustrated, confused and lost states counted against the last funnel step reached when they began, and completion with and without frustration | The same funnel steps as the custom funnel. Only sessions with mood consent contribute. |
 | Retention cohorts | Daily cohorts and return at day 1, 7 and 30 | First observation or an explicit anchor event. Recent cohorts stay ineligible until the full UTC day can be seen. |
 | Return activity | Frequency, days since last visit, adoption | A feature selector when you want feature uses. |
 | Path explorer | Frequent paths before or after a selected event | An event selector and a direction. The report uses one matching path per session. |
-| Behavioral segments | Sessions with repeated activation, quick returns or uncompleted forms | Labeled controls and form annotations. Segments describe recorded behavior. |
+| Behavioral segments | Sessions with repeated activation, quick returns, uncompleted forms or a recognized mood state (Frustration, Confusion, Lost navigation) | Labeled controls and form annotations. Segments describe recorded behavior. |
 | Trends and weekday comparison | UTC day counts and Wilson intervals for observed session rates | A goal selector. Each active UTC day counts as a separate exposure in the weekday report. |
 | Cohort comparison and experiments | Differences in outcomes between observed groups | For experiments, send a variant exposure. Exposures across more than one variant are excluded. Both reports suppress groups below five visitors. |
 | Integration health | Missing click labels, rough action latency and browser errors | Annotate key controls and opt into action, performance and error observations. |

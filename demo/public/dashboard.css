@@ -1,0 +1,43 @@
+/* Dashboard-only layout details on top of the shared design system. */
+.trend-head { margin-bottom: 8px; min-height: 20px; }
+#trend { height: 260px; }
+.more-metrics { border-top: 1px solid var(--divider); }
+.more-metrics summary {
+  display: flex; align-items: center; gap: 8px; padding: 0 24px; height: 48px; cursor: pointer;
+  color: var(--primary-strong); font-weight: 500; list-style: none;
+}
+.more-metrics summary::-webkit-details-marker { display: none; }
+.more-metrics summary::after { content: "Show"; margin-left: auto; color: var(--text-muted); font-weight: 400; font-size: 12px; }
+.more-metrics[open] summary::after { content: "Hide"; }
+.more-metrics .metric-list > div { padding-left: 24px; }
+.mood-grid { gap: 0; border-top: 1px solid var(--divider); }
+.mood-grid > .card-body { border-right: 1px solid var(--divider); }
+.mood-grid h3 { margin-bottom: 8px; }
+#mood-chart { height: 220px; margin-bottom: 12px; }
+.mood-targets .card-header { padding-top: 16px; }
+.mix-bar { display: flex; height: 8px; width: 96px; border-radius: 4px; overflow: hidden; background: var(--surface-3); }
+.mix-bar b { display: block; height: 100%; }
+.min-field { max-width: 120px !important; flex: 0 1 120px !important; }
+.inline-field { display: flex; align-items: center; gap: 8px; margin-left: 8px; }
+.inline-field > span { white-space: nowrap; }
+.inline-field input { min-height: 36px !important; padding: 6px 8px !important; }
+.replay-filters { padding-top: 16px; padding-bottom: 0; }
+.replay-legend { margin-top: 8px; }
+.replay-legend i { border-radius: 50%; }
+.session-table { max-height: 400px; overflow-y: auto; }
+.session-table thead th { position: sticky; top: 0; z-index: 1; }
+.session-table tbody tr { cursor: pointer; }
+.signals { display: flex; gap: 4px; flex-wrap: wrap; }
+#latest li .kind { font-weight: 500; color: var(--text); }
+@media (max-width: 1023px) {
+  .mood-grid > .card-body { border-right: 0; border-bottom: 1px solid var(--divider); }
+  .inline-field { margin-left: 0; }
+}
+button.scorecard {
+  display: block; height: auto; text-align: left; border: 0; border-right: 1px solid var(--divider); border-radius: 0;
+  background: none; color: inherit; font-weight: 400; white-space: normal;
+}
+button.scorecard:last-child { border-right: 0; }
+button.scorecard:hover { border-color: var(--divider); }
+button.scorecard .sc-value { display: block; }
+button.scorecard:focus-visible { box-shadow: inset 0 0 0 2px var(--primary); border-radius: 0; }

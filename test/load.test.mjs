@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 import test from 'node:test';
-import { demoHandler } from './server.mjs';
+import { demoHandler } from '../demo/server.mjs';
 
 test('a concurrent burst accepts each event once across mixed sessions', async () => {
   const handler = demoHandler();

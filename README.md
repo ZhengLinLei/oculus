@@ -1,24 +1,75 @@
 # Oculus
 
-TypeScript SDK for website interaction analytics, with an API and interactive dashboard for local testing.
+Oculus is a frontend SDK for website interaction analytics. One script (`<script src="oculus.min.js">`) records how people use a page: pointer, touch, scroll, focus, forms, visibility, replay and optional behavioural states (mood recognition). It does not record what they type. Capture starts only when you call `start()`, typically after cookie consent.
+
+**What Oculus is, and what it is not.** The product is the browser SDK (`src/`, built to `dist/`) and its wire contract (`contracts/`). Receiving, storing and analysing events is the integrating application's job: send them to your own endpoint that implements the [HTTP contract](contracts/README.md). This repository includes example code for that side:
+
+- [`examples/`](examples/README.md): a SQLite receiver and a warehouse (BigQuery/Snowflake) export, small enough to copy.
+- `server/`: a larger reference backend with projects, roles, audit, alerts and an operations console.
+- `demo/`: a local demo store, dashboards, reports and the Mood lab (`npm run demo`).
 
 ## Quick start
 
 ```sh
 npm ci
-npm test
-npm run demo
+npm test        # build, then run the Node test suite
+npm run demo    # store at http://127.0.0.1:4173, plus /dashboard, /reports and /mood (Mood lab)
 ```
-
-Open [the demo](http://127.0.0.1:4173), start recording, and inspect the [dashboard](http://127.0.0.1:4173/dashboard).
 
 ```ts
 import { Oculus } from 'oculus';
 
 const oculus = new Oculus('/analytics/oculus');
-oculus.start('product-detail'); // Call after opt-in.
+oculus.start('product-detail'); // only after the visitor opts in
 ```
 
-For a script tag, use `dist/oculus.js` after building.
+For a script tag, serve `dist/oculus.min.js` after `npm run build`. It defines `window.Oculus` and `window.OculusSDK`:
 
-[Documentation wiki](docs/README.md) · [Apache 2.0](LICENSE)
+```html
+<script src="/vendor/oculus.min.js"></script>
+<script>new Oculus('/analytics/oculus').start('home');</script>
+```
+
+The build also produces an ES module (`dist/oculus.mjs`) React bindings (`oculus/react`: `OculusProvider`, `useOculus`, `useMood`) and Angular bindings (`oculus/angular`: `provideOculus`, `provideOculusRouter`, `injectOculus`, `injectMood`), plus a development-only [debug addon](docs/debug.md) (`oculus/debug` or `oculus-debug.js`). See [build and packaging](docs/build.md), [React](docs/react.md) and [Angular](docs/angular.md).
+
+## Architecture
+
+```
+contracts/          Wire contract shared by SDK and receivers
+  index.ts          Event and batch types, constants
+  validation.ts     validBatch / validEvent: the receiver's validation
+  business.ts       Business-event registry and its validation
+src/                Browser SDK (bundled to dist/oculus.js, .min.js, .mjs)
+  index.ts          Oculus: lifecycle, page views and the event envelope; composes the parts below
+  identity.ts       Visitor and session IDs in browser storage
+  targets.ts        Annotation lookup, shadow-root retargeting, exclusion rules
+  transport.ts      Batch queue, delivery, retry backoff, offline buffer
+  capture/          One module per concern: pointer, keyboard, forms, visibility, scroll, replay,
+                    viewport, health (Web Vitals and errors) and mood telemetry
+  mood.ts           MoodEngine: DOM-free behavioural-state recognition
+  mood-reader.ts    createMoodReader: feeds the engine from the DOM and sets --mood and data-mood
+  react.ts          oculus/react: OculusProvider, useOculus, useMood
+  angular.ts        oculus/angular: provideOculus, provideOculusRouter, injectOculus, injectMood
+  debug/            oculus/debug: debug panel and debug view (click prediction), in a shadow root
+  gestures.ts, replay-layout.ts, frames.ts, integration.ts, adapters.ts
+server/             Reference backend (npm run serve)
+  core/             Event API (ingest, history, rollups, retention, visitor rights) plus HTTP and file helpers
+  projects.mjs      Project scopes, role tokens, access audit, project routes
+  project-storage.mjs, retention.mjs, notes.mjs, support.mjs, references.mjs, operations.mjs
+  console/          Operations console page, plus the shared stylesheet and navigation shell
+analytics/          Report maths shared by the reference backend and the browser dashboards
+examples/           Copyable backend examples: SQLite receiver, warehouse export
+demo/               Local demo (npm run demo): server.mjs, synthetic.mjs and the pages in demo/public
+                    (store, dashboard, reports, Mood lab)
+test/               Node tests (*.test.mjs) and the Playwright browser smoke test
+```
+
+The SDK validates what it emits, and the receivers in `server/` and `demo/server.mjs` validate batches with the same `validBatch` from `oculus/contracts`. The demo server wraps the same event API that the reference backend uses, and adds demo-only routes and pages.
+
+Report calculations (`friction`, `healthReport`, `moodSummary`, funnels, retention) live in `analytics/`: plain, DOM-free ES modules that the backend imports and the dashboards load in the browser.
+
+## Documentation
+
+See the [documentation wiki](docs/README.md). It covers integration, the SDK reference, [mood recognition](docs/mood-recognition.md), the reference backend, the HTTP contract and a feature inventory with current status.
+
+[Apache 2.0](LICENSE)

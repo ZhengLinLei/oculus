@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mood lab · Oculus Analytics</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/mood.css">
+  <script defer src="/dist/oculus.js"></script>
+  <script type="module" src="/mood.js"></script>
+</head>
+<body>
+  <main class="page" id="main">
+    <div class="page-inner">
+      <div class="page-header">
+        <div class="titles">
+          <span class="breadcrumb">Labs</span>
+          <h1>Mood lab</h1>
+          <p>A test bench for pointer-based mood recognition. Interact with the checkout on the stage, or run a scenario to replay a scripted pointer trace and watch what the reader detects.</p>
+        </div>
+        <div class="page-actions">
+          <label class="switch" data-tooltip="Sends mood events to the local demo server. They appear on the Dashboard." data-tooltip-pos="left">
+            <input type="checkbox" id="telemetry"><span class="track"></span><span>Send readings to Oculus</span>
+          </label>
+          <span class="badge" id="telemetry-status">Off</span>
+        </div>
+      </div>
+
+      <div class="notice warn" id="reader-notice" hidden role="alert">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"/></svg>
+        <span><strong>Mood reader unavailable.</strong> This build of the SDK does not export <code>createMoodReader</code>. The stage, overlay and scenarios still run, but no readings are produced. Rebuild with <code>npm run build</code>.</span>
+      </div>
+
+      <section class="card scenario-bar" aria-labelledby="scenario-title">
+        <div class="scenario-head">
+          <h2 id="scenario-title">Scenarios</h2>
+          <p class="caption" id="scenario-caption">Replays a scripted pointer trace on the stage with real pointer, mouse, click and scroll events.</p>
+        </div>
+        <div class="chip-set" role="group" aria-label="Scenarios">
+          <button class="chip" type="button" data-scenario="rage"><span class="sw mood-frustrated"></span>Rage-click disabled Pay</button>
+          <button class="chip" type="button" data-scenario="shake"><span class="sw mood-frustrated"></span>Shake pointer</button>
+          <button class="chip" type="button" data-scenario="orbit"><span class="sw mood-confused"></span>Circle the button</button>
+          <button class="chip" type="button" data-scenario="wander"><span class="sw mood-lost"></span>Wander &amp; scroll (lost)</button>
+          <button class="chip" type="button" data-scenario="calm"><span class="sw mood-neutral"></span>Calm checkout</button>
+          <button class="btn-small btn-text" type="button" id="scenario-stop" disabled>Stop</button>
+          <button class="btn-small btn-text" type="button" id="stage-reset">Reset stage</button>
+        </div>
+      </section>
+
+      <div class="lab">
+        <section class="card stage-card" aria-labelledby="stage-title">
+          <div class="card-header">
+            <div class="titles"><h2 id="stage-title">Stage</h2><p>Everything inside the frame is observed. The overlay is ignored by the reader.</p></div>
+            <div class="card-tools"><span class="mood-chip mood-neutral" id="live-chip"><i></i><span>Neutral</span></span></div>
+          </div>
+          <div class="stage" id="stage">
+            <div class="mock-shop">
+              <div class="mock-col">
+                <section class="mock-card" oculus-section="order">
+                  <h3>Your order <span class="caption">· 24 items</span></h3>
+                  <ul class="order-list" id="order-list" tabindex="0" aria-label="Order items"></ul>
+                  <div class="order-total"><span>Total</span><strong>$97.54</strong></div>
+                </section>
+                <section class="mock-card faq" oculus-section="faq">
+                  <h3>Questions</h3>
+                  <details><summary>When will my order arrive?</summary><p>Orders ship within two business days and arrive in three to five.</p></details>
+                  <details><summary>Can I return an opened notebook?</summary><p>Unused notebooks can be returned within 30 days. Opened items can be exchanged.</p></details>
+                  <details><summary>Why is the Pay button disabled?</summary><p>Payment is enabled after you accept the terms of sale and the return policy.</p></details>
+                </section>
+              </div>
+              <form class="mock-card checkout" id="checkout" novalidate oculus-section="checkout" oculus-form="checkout">
+                <h3>Checkout</h3>
+                <label class="mock-field"><span>Email for the receipt</span>
+                  <input id="email" type="email" required placeholder="you@example.com" autocomplete="off">
+                  <small class="field-error" id="email-error">Enter an email address like name@example.com</small>
+                </label>
+                <label class="mock-field"><span>Postal code</span>
+                  <input id="postal" inputmode="numeric" pattern="[0-9]{5}" required placeholder="5 digits" autocomplete="off">
+                  <small class="field-error" id="postal-error">Postal codes have 5 digits</small>
+                </label>
+                <div class="summary-line"><span>Subtotal</span><span>$89.00</span></div>
+                <div class="summary-line"><span>Shipping</span><span>$8.54</span></div>
+                <label class="terms-line" id="terms-line"><input type="checkbox" id="terms" oculus-tag="terms"> <span>I agree to the terms of sale and the return policy</span></label>
+                <p class="terms-hint" id="terms-hint" aria-live="polite">Accept the terms to enable payment</p>
+                <button class="pay" id="pay" type="submit" disabled oculus-btn="pay">Pay $97.54</button>
+                <p class="caption pay-note" id="pay-note">Payments on this stage are simulated.</p>
+              </form>
+            </div>
+            <div class="hud" id="hud" data-mood-ignore aria-hidden="true">
+              <svg class="hud-lines" id="hud-svg"></svg>
+              <div class="hud-tag" id="hud-tag"><span class="hud-chip" id="hud-chip">NEUTRAL-0.00</span><span class="hud-mono" id="hud-xy">X.000 Y.000</span><span class="hud-mono" id="hud-scores">L .00 C .00 A .00 F .00 I .00</span></div>
+              <div class="hud-target" id="hud-target"></div>
+            </div>
+            <div class="fake-cursor" id="fake-cursor" data-mood-ignore aria-hidden="true" hidden>
+              <svg viewBox="0 0 24 24"><path d="M5 2l14 11.2-6.1.9 3.6 7.3-2.6 1.3-3.6-7.4L5 19.6z"/></svg>
+            </div>
+          </div>
+          <div class="ui-state-bar">
+            <div class="row">
+              <span class="field-label">UI state</span>
+              <div class="segmented" role="group" aria-label="UI state" id="ui-state">
+                <button type="button" data-state="neutral" aria-pressed="true"><kbd>1</kbd>Neutral</button>
+                <button type="button" data-state="confused" aria-pressed="false"><kbd>2</kbd>Confused</button>
+                <button type="button" data-state="frustrated" aria-pressed="false"><kbd>3</kbd>Frustrated</button>
+              </div>
+              <button type="button" class="chip" id="ui-auto" aria-pressed="true">Auto</button>
+            </div>
+            <p class="caption" id="ui-caption">Following live readings. Press 1, 2 or 3 to pin a state, 0 for auto.</p>
+          </div>
+        </section>
+
+        <aside class="stack side">
+          <section class="card" aria-labelledby="reading-title">
+            <div class="card-header"><div class="titles"><h2 id="reading-title">Live reading</h2><p id="reading-time">Waiting for the first reading…</p></div></div>
+            <div class="card-body stack">
+              <div class="reading-head">
+                <div><span class="caption">Mood</span><strong id="reading-mood" class="reading-mood">Neutral</strong></div>
+                <div><span class="caption">Score</span><strong id="reading-score" class="mono">0.00</strong></div>
+                <div><span class="caption">Reaction</span><strong id="reading-reaction" class="mono">0.00</strong></div>
+                <div><span class="caption">Fast signal</span><strong id="reading-fast">None</strong></div>
+              </div>
+              <div>
+                <div class="row between"><span class="caption">Last 30 seconds</span><div class="legend" id="spark-legend"></div></div>
+                <canvas id="spark" class="spark" role="img" aria-label="Reaction and mood scores over the last 30 seconds"></canvas>
+              </div>
+            </div>
+          </section>
+          <section class="card" aria-labelledby="features-title">
+            <div class="card-header"><div class="titles"><h2 id="features-title">Features</h2><p>Inputs the classifier saw in the current window.</p></div></div>
+            <div class="table-wrap card-body flush features-wrap">
+              <table class="data-table table-compact"><thead><tr><th scope="col">Feature</th><th scope="col" class="num">Value</th></tr></thead><tbody id="features"></tbody></table>
+            </div>
+          </section>
+          <section class="card" aria-labelledby="log-title">
+            <div class="card-header"><div class="titles"><h2 id="log-title">Transitions</h2></div><div class="card-tools"><button class="btn-small btn-text" type="button" id="log-clear">Clear</button></div></div>
+            <div class="card-body flush"><ol class="list mood-log" id="mood-log"></ol></div>
+          </section>
+        </aside>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

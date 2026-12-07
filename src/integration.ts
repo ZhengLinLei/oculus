@@ -1,5 +1,7 @@
 import type { Target } from '../contracts/index.js';
 import { targetKinds, telemetryLabel } from '../contracts/index.js';
+import { AutoCapture } from './auto-capture.js';
+import type { AutoCaptureOptions, AutoSource } from './auto-capture.js';
 import type { Oculus } from './index.js';
 
 export function annotate(element: Element, target: Target): () => void {
@@ -52,4 +54,24 @@ export async function confirmedAction<T>(
     oculus.finishAction(action, 'error');
     throw error;
   }
+}
+
+/**
+ * Lists the automatic targets `autoCapture` would derive under `root`, with how each ID was derived, so integrators
+ * can review them before enabling capture. Annotated elements are skipped; repeated IDs are reported as duplicates.
+ */
+export function inspectAutoTargets(root: ParentNode = document, options: AutoCaptureOptions = {}) {
+  const auto = new AutoCapture(options);
+  const seen = new Set<string>();
+  const annotated = targetKinds.map(kind => '[oculus-' + kind + ']').join(',');
+  const results: { target: Target; via: AutoSource; duplicate: boolean; element: Element }[] = [];
+  for (const element of root.querySelectorAll('*')) {
+    if (element.matches(annotated)) continue;
+    const derived = auto.derive(element);
+    if (!derived) continue;
+    const key = derived.target.kind + '/' + derived.target.id;
+    results.push({ target: derived.target, via: derived.via, duplicate: seen.has(key), element });
+    seen.add(key);
+  }
+  return results;
 }
