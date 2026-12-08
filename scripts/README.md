@@ -1,0 +1,1 @@
+Scripts made for AGENTS to use it, or maybe... YOU? (HUMAN)

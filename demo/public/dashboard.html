@@ -254,7 +254,7 @@
             </div>
             <p id="replay-action">No action at this position yet.</p>
             <div class="legend replay-legend">
-              <span class="mood-frustrated"><i></i>Frustrated</span><span class="mood-confused"><i></i>Confused</span><span class="mood-lost"><i></i>Lost</span><span style="--c:#5f6368"><i style="border-radius:1px"></i>Friction</span><span><i class="swatch-idle"></i>AFK &gt; 1 min</span><span><i class="swatch-away"></i>Away (tab hidden or page left)</span><span>↻ Reload · ⇥ Left · ↩ Came back</span>
+              <span class="mood-frustrated"><i></i>Frustrated</span><span class="mood-confused"><i></i>Confused</span><span class="mood-lost"><i></i>Lost</span><span style="--c:#5f6368"><i style="border-radius:1px"></i>Friction</span><span><i class="swatch-idle"></i>AFK &gt; 1 min</span><span><i class="swatch-away"></i>Away (tab hidden or page left)</span><span>↻ Reload · ⇥ Left · ↩ Came back</span><span><i class="swatch-label"></i>Your label</span>
             </div>
           </div>
           <aside class="replay-side" aria-label="Replay timeline events">
@@ -266,9 +266,29 @@
               <label class="field"><span>Local note at the playhead</span><input id="replay-note" maxlength="160" required></label>
               <button class="btn-small">Add note</button>
             </form>
+            <form id="replay-label-form" class="replay-side-head replay-label" hidden>
+              <label class="field"><span>Label what you see</span>
+                <select id="replay-label-mood">
+                  <option value="frustrated">Frustrated</option><option value="confused">Confused</option>
+                  <option value="lost">Lost</option><option value="none">None (calm)</option>
+                </select>
+              </label>
+              <div class="replay-label-actions">
+                <button type="button" id="replay-label-start" class="btn-small secondary">Start at playhead</button>
+                <button id="replay-label-end" class="btn-small" disabled>End at playhead</button>
+              </div>
+              <p id="replay-label-status" class="hint">Mark where a state starts, play or seek to where it ends, then end the label. Labels stay in this browser.</p>
+              <ul id="replay-label-list" class="replay-label-list"></ul>
+            </form>
           </aside>
         </div>
         <section id="replay-analysis" aria-label="Movement and decision signals"></section>
+        <section id="replay-evaluation" hidden aria-labelledby="replay-evaluation-title">
+          <h3 id="replay-evaluation-title">Mood recognition against your labels</h3>
+          <p id="replay-evaluation-intro" class="hint"></p>
+          <div class="table-wrap"><table id="replay-evaluation-table"></table></div>
+          <button type="button" id="replay-label-export" class="btn-small secondary">Download labels (JSON)</button>
+        </section>
         <section id="replay-navigation" hidden aria-labelledby="replay-navigation-title">
           <h3 id="replay-navigation-title">Page transitions</h3>
           <div id="replay-branches"></div>

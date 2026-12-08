@@ -2,7 +2,9 @@ import { actionLabel, domPlayer, drawPage, movementAnalysis, prepareDomReplay, p
 
 const pointKinds = new Set(['pointer', 'pointer_down', 'pointer_up', 'pointer_cancel', 'click']);
 const colors = { mouse: '#1a73e8', touch: '#e8710a', pen: '#9334e6', unknown: '#5f6368' };
-const moodColors = { frustrated: '#d93025', confused: '#f9ab00', lost: '#9334e6', away: '#9aa0a6' };
+const LABEL_KEY = 'oculus.replay.labels';
+const analytics = import('/mood-analytics.js').catch(() => null);
+const moodColors = { frustrated: '#d93025', confused: '#f9ab00', lost: '#9334e6', away: '#9aa0a6', none: '#5f6368' };
 
 export function replayBranches(events, page) {
   const groups = new Map();
@@ -53,6 +55,13 @@ export function sessionReplay() {
   const noteForm = document.getElementById('replay-note-form');
   const noteField = document.getElementById('replay-note');
   const markers = document.getElementById('replay-markers');
+  const labelForm = document.getElementById('replay-label-form');
+  const labelMood = document.getElementById('replay-label-mood');
+  const labelStart = document.getElementById('replay-label-start');
+  const labelEnd = document.getElementById('replay-label-end');
+  const labelStatus = document.getElementById('replay-label-status');
+  const labelList = document.getElementById('replay-label-list');
+  const evaluation = document.getElementById('replay-evaluation');
   const groups = {
     Navigation: ['page_view', 'viewport_change'],
     Presence: ['lifecycle', 'idle'],
@@ -84,6 +93,9 @@ export function sessionReplay() {
   let compareEvents = [];
   let comparison = [];
   let notes = [];
+  /** Human labels for every session, in event time: `{ sessionId, pageViewId, start, end, mood }`. */
+  let labels = readLabels();
+  let labelOpen;
   let initialView = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('view');
 
   function stop() {
@@ -323,6 +335,10 @@ export function sessionReplay() {
     markers.replaceChildren();
     if (!view || !duration) return;
     renderPresence(view);
+    for (const label of labels.filter(label => label.pageViewId === selected)) {
+      labelSegment(label.mood, label.start - view.first, label.end - view.first, 'Your label: ' + label.mood);
+    }
+    if (labelOpen) labelSegment(labelOpen.mood + ' open', labelOpen.at, Math.max(labelOpen.at + 1, elapsed), 'Label in progress: ' + labelOpen.mood);
     for (const entry of view.events) {
       const mood = entry.kind === 'mood';
       if (!mood && !groups.Friction.includes(entry.kind)) continue;
@@ -339,6 +355,90 @@ export function sessionReplay() {
       marker.onclick = () => { seek(at); renderTracks(); };
       markers.append(marker);
     }
+  }
+
+  function labelSegment(mood, from, to, text) {
+    segment('label ' + mood, from, to, text);
+    const element = markers.lastElementChild;
+    if (element?.classList.contains('label')) element.style.setProperty('--c', moodColors[mood.split(' ')[0]] ?? '#5f6368');
+  }
+
+  function readLabels() {
+    try {
+      const stored = JSON.parse(localStorage.getItem(LABEL_KEY) ?? '[]');
+      return Array.isArray(stored) ? stored : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveLabels() {
+    try { localStorage.setItem(LABEL_KEY, JSON.stringify(labels)); } catch { /* memory only */ }
+  }
+
+  function renderLabels(view) {
+    if (!labelForm) return;
+    labelForm.hidden = !view;
+    labelEnd.disabled = !labelOpen;
+    labelStart.textContent = labelOpen ? 'Restart at playhead' : 'Start at playhead';
+    labelList.replaceChildren();
+    for (const label of labels.filter(label => label.pageViewId === selected)) {
+      const item = document.createElement('li');
+      item.style.setProperty('--c', moodColors[label.mood] ?? '#5f6368');
+      const swatch = document.createElement('i');
+      const text = document.createElement('span');
+      const from = (label.start - view.first) / 1000;
+      text.textContent = label.mood + ' · ' + from.toFixed(1) + '–' + ((label.end - view.first) / 1000).toFixed(1) + ' s';
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'btn-small secondary';
+      remove.textContent = 'Remove';
+      remove.onclick = () => {
+        labels = labels.filter(other => other !== label);
+        saveLabels();
+        renderTracks();
+        renderEvaluation();
+      };
+      item.append(swatch, text, remove);
+      labelList.append(item);
+    }
+    renderEvaluation();
+  }
+
+  /** Precision and recall of recognized states against every label made in this browser, by threshold. */
+  async function renderEvaluation() {
+    if (!evaluation) return;
+    const module = await analytics;
+    const relevant = labels.filter(label => compareEvents.some(event => event.pageViewId === label.pageViewId));
+    evaluation.hidden = !module || !relevant.length;
+    if (evaluation.hidden) return;
+    const result = module.moodEvaluation(compareEvents, relevant);
+    document.getElementById('replay-evaluation-intro').textContent = result.views + ' labelled page view' + (result.views === 1 ? '' : 's') +
+      ' · ' + ['frustrated', 'confused', 'lost', 'none'].map(mood => result.labels[mood] + ' ' + mood).join(', ') +
+      '. Unlabelled time in a labelled view counts as none. Bold rows are the best threshold (F1) per state.';
+    const table = document.getElementById('replay-evaluation-table');
+    const head = document.createElement('tr');
+    for (const text of ['Threshold', 'Frustrated P / R', 'Confused P / R', 'Lost P / R']) {
+      const cell = document.createElement('th');
+      cell.textContent = text;
+      head.append(cell);
+    }
+    const percent = value => value === null ? '—' : Math.round(100 * value) + '%';
+    const rows = result.sweep.map(row => {
+      const line = document.createElement('tr');
+      const cells = [row.threshold.toFixed(2), ...['frustrated', 'confused', 'lost'].map(mood => {
+        const { precision, recall, tp, fp, fn } = row.moods[mood];
+        return percent(precision) + ' / ' + percent(recall) + ' (' + tp + ' ✓ ' + fp + ' ✗ ' + fn + ' missed)';
+      })];
+      if (['frustrated', 'confused', 'lost'].some(mood => result.best[mood]?.threshold === row.threshold)) line.className = 'best';
+      for (const text of cells) {
+        const cell = document.createElement('td');
+        cell.textContent = text;
+        line.append(cell);
+      }
+      return line;
+    });
+    table.replaceChildren(head, ...rows);
   }
 
   const noteKey = () => 'oculus.replay.notes:' + session + ':' + selected;
@@ -447,6 +547,8 @@ export function sessionReplay() {
     renderAnalysis(view);
     findComparison();
     renderBranches(viewId);
+    if (changed) labelOpen = undefined;
+    renderLabels(view);
     if (noteForm) {
       noteForm.hidden = !view;
       try { notes = JSON.parse(localStorage.getItem(noteKey()) ?? '[]'); } catch { notes = []; }
@@ -574,6 +676,34 @@ export function sessionReplay() {
     localStorage.setItem(noteKey(), JSON.stringify(notes));
     noteField.value = '';
     renderTracks();
+  };
+  if (labelStart) labelStart.onclick = () => {
+    if (!selected) return;
+    labelOpen = { at: Math.round(elapsed), mood: labelMood.value };
+    labelStatus.textContent = 'Labelling ' + labelOpen.mood + ' from ' + (labelOpen.at / 1000).toFixed(1) + ' s. Seek to where it ends.';
+    renderLabels(views.get(selected));
+    renderTracks();
+  };
+  if (labelMood) labelMood.onchange = () => { if (labelOpen) labelOpen.mood = labelMood.value; renderTracks(); };
+  if (labelForm) labelForm.onsubmit = event => {
+    event.preventDefault();
+    const view = views.get(selected);
+    if (!view || !labelOpen) return;
+    const [from, to] = [labelOpen.at, Math.round(elapsed)].sort((a, b) => a - b);
+    labels = [...labels, { sessionId: session, pageViewId: selected, start: view.first + from, end: view.first + Math.max(to, from + 250), mood: labelOpen.mood }];
+    labelStatus.textContent = 'Labelled ' + labelOpen.mood + ' ' + (from / 1000).toFixed(1) + '–' + (to / 1000).toFixed(1) + ' s.';
+    labelOpen = undefined;
+    saveLabels();
+    renderLabels(view);
+    renderTracks();
+  };
+  const exportLabels = document.getElementById('replay-label-export');
+  if (exportLabels) exportLabels.onclick = () => {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(labels, null, 2)], { type: 'application/json' }));
+    link.download = 'oculus-mood-labels.json';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   };
   new ResizeObserver(draw).observe(canvas);
   return { update };

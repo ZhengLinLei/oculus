@@ -1,4 +1,4 @@
-import { MAX_BATCH, VERSION, exampleRegistry, isUuid, validBatch } from 'oculus/contracts';
+import { MAX_BATCH, VERSION, eventKinds, exampleRegistry, isUuid, validBatch } from '@zll/oculus/contracts';
 import { healthReport } from '../../analytics/reports.js';
 import { serialQueue } from './files.mjs';
 import { json, readBody, rejectOversized } from './http.mjs';
@@ -197,7 +197,7 @@ export function eventApi({
     }
     switch (route) {
       case 'GET /api/version':
-        json(response, 200, { versions: [VERSION], maxBatch: MAX_BATCH });
+        json(response, 200, { versions: [VERSION], maxBatch: MAX_BATCH, kinds: eventKinds });
         return true;
       case 'GET /api/metrics': {
         const kept = snapshot();

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import test from 'node:test';
+import { eventKinds } from '@zll/oculus/contracts';
 import { createReceiver } from '../examples/receiver-sqlite/receiver.mjs';
 import { exportEvents } from '../examples/warehouse-export/export.mjs';
 
@@ -29,7 +30,7 @@ test('the SQLite receiver example implements ingest, idempotency, history and re
   const sessionId = randomUUID();
   const events = [event(clock - 1000), event(clock + 5 * 86_400_000)];
   const batch = { version: 1, visitorId, sessionId, events };
-  assert.deepEqual((await call(receiver, 'GET', '/analytics/oculus/version')).result, { versions: [1], maxBatch: 40 });
+  assert.deepEqual((await call(receiver, 'GET', '/analytics/oculus/version')).result, { versions: [1], maxBatch: 40, kinds: [...eventKinds] });
   assert.deepEqual((await call(receiver, 'POST', '/analytics/oculus/events', batch)).result, { version: 1, accepted: 2 });
   assert.equal((await call(receiver, 'POST', '/analytics/oculus/events', batch)).result.accepted, 0);
   assert.equal((await call(receiver, 'POST', '/events', { ...batch, version: 9 })).status, 400);

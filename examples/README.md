@@ -4,7 +4,7 @@ Oculus is a frontend SDK. Where events go after the browser sends them is up to 
 
 | Example | What it shows |
 | --- | --- |
-| [SQLite receiver](receiver-sqlite/receiver.mjs) | A complete receiver for the [HTTP contract](../contracts/README.md): `POST /events`, `GET /version`, `GET /sessions`. Validation with `validBatch` from `oculus/contracts`, idempotent append-only storage, indexes, clock-skew clamping, retention and optional CORS. Uses `node:sqlite` (Node 22.5+), no dependencies. |
+| [SQLite receiver](receiver-sqlite/receiver.mjs) | A complete receiver for the [HTTP contract](../contracts/README.md): `POST /events`, `GET /version`, `GET /sessions`. Validation with `validBatch` from `@zll/oculus/contracts`, idempotent append-only storage, indexes, clock-skew clamping, retention and optional CORS. Uses `node:sqlite` (Node 22.5+), no dependencies. |
 | [Warehouse export](warehouse-export/export.mjs) | Incremental export from that database to daily NDJSON files with flat columns and a BigQuery schema, for BigQuery, Snowflake, Redshift, ClickHouse or DuckDB. |
 
 The [reference backend](../docs/backend.md) in `server/` is a larger example with projects, role tokens, audit, alerts and the operations console. The demo server in `demo/` is for local development only.

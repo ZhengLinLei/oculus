@@ -89,14 +89,16 @@ export class Text extends Node {
 function parseSelector(selector) {
   return selector.split(',').map(part => {
     const text = part.trim();
-    const compound = { tag: null, id: null, classes: [], attributes: [] };
-    const pattern = /^([a-zA-Z*][\w-]*)|#([\w-]+)|\.([\w-]+)|\[\s*([\w:-]+)\s*(?:([~^$*]?=)\s*"?([^"\]]*)"?)?\s*\]/y;
+    const compound = { tag: null, id: null, classes: [], attributes: [], not: [], pseudo: [] };
+    const pattern = /^([a-zA-Z*][\w-]*)|#([\w-]+)|\.([\w-]+)|\[\s*([\w:-]+)\s*(?:([~^$*]?=)\s*"?([^"\]]*)"?)?\s*\]|:not\(([^)]*)\)|:(disabled|invalid|checked)/y;
     let match;
     pattern.lastIndex = 0;
     while (pattern.lastIndex < text.length && (match = pattern.exec(text))) {
       if (match[1]) compound.tag = match[1].toLowerCase();
       else if (match[2]) compound.id = match[2];
       else if (match[3]) compound.classes.push(match[3]);
+      else if (match[7]) compound.not.push(...parseSelector(match[7]));
+      else if (match[8]) compound.pseudo.push(match[8]);
       else compound.attributes.push({ name: match[4], op: match[5], value: match[6] });
     }
     if (pattern.lastIndex !== text.length) throw new SyntaxError('Unsupported selector: ' + text);
@@ -109,6 +111,9 @@ function matchesCompound(element, compound) {
   if (compound.id && element.getAttribute('id') !== compound.id) return false;
   const classes = (element.getAttribute('class') ?? '').split(/\s+/);
   if (!compound.classes.every(name => classes.includes(name))) return false;
+  if (compound.not.some(inner => matchesCompound(element, inner))) return false;
+  // Minimal pseudo-classes: disabled and checked follow the attribute; nothing is invalid.
+  if (compound.pseudo.some(name => name === 'invalid' || !(element.hasAttribute?.(name) || element[name] === true))) return false;
   return compound.attributes.every(({ name, op, value }) => {
     const actual = element.getAttribute(name);
     if (actual === null) return false;

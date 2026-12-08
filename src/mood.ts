@@ -65,7 +65,23 @@ export interface MoodEngineOptions {
   baselineSpeed?: number;
   /** The observed area, for normalized pointer coordinates. */
   bounds?: () => { x: number; y: number; width: number; height: number } | null;
+  /**
+   * This person's resting level of each mood model, learned from earlier visits (see `MoodEngine.resting`).
+   * Scores are measured above it, so someone who always fidgets is not read as frustrated. Fast signals are not
+   * affected. Default 0 for each.
+   */
+  resting?: Partial<MoodResting>;
+  /** Learn `resting` while the person is active. Default true. */
+  personalize?: boolean;
 }
+
+/** Resting level of each modelled mood, 0..MAX_RESTING. */
+export type MoodResting = Record<'frustrated' | 'confused' | 'lost', number>;
+/** A resting level never exceeds this, so a person who is often frustrated can still be recognized. */
+export const MAX_RESTING = 0.3;
+/** Active time over which `resting` moves halfway to the current level. */
+const RESTING_HALF_LIFE_MS = 10 * 60_000;
+const ACTIVE_MS = 2000;
 
 /** Score at which a mood is recognized and `reaction` is full. */
 export const MOOD_ALERT = 0.65;
@@ -126,6 +142,9 @@ export function defaultMoodClassifier(f: Record<string, number>): Record<ClassNa
 /** Pure, DOM-free mood recognition over a stream of observations. */
 export class MoodEngine {
   baselineSpeed: number;
+  /** Learned resting level of each modelled mood; store it with the pace baseline to carry it across visits. */
+  resting: MoodResting;
+  private readonly personalize: boolean;
   private readonly windowMs: number;
   private readonly reactTo: ReadonlySet<MoodName>;
   private readonly classifier: MoodClassifier;
@@ -155,6 +174,8 @@ export class MoodEngine {
     this.classifier = options.classifier ?? defaultMoodClassifier;
     this.baselineSpeed = options.baselineSpeed && options.baselineSpeed > 0 ? options.baselineSpeed : DEFAULT_BASELINE;
     this.bounds = options.bounds;
+    this.resting = parseResting(options.resting);
+    this.personalize = options.personalize !== false;
   }
 
   push(observation: MoodObservation): void {
@@ -208,7 +229,7 @@ export class MoodEngine {
   evaluate(now: number): MoodReading {
     this.prune(now);
     const features = this.features(now);
-    const model = this.classify(features);
+    const model = this.personal(now, this.classify(features));
     const fastScores: Record<FastKind, number> = {
       shake: features.shake, orbit: features.orbit, rage: features.rage, disabled: features.disabledFast, error: features.errorFast
     };
@@ -262,6 +283,25 @@ export class MoodEngine {
     }
     const strength = (name: ClassName) => clamp(Number.isFinite(result[name]) ? result[name]! : 0);
     return { frustrated: strength('frustrated'), confused: strength('confused'), lost: strength('lost') };
+  }
+
+  /**
+   * Learns the resting level from model scores while the person is active and visible, then measures the scores
+   * above it. The level moves slowly and is capped, so a burst of frustration barely moves it.
+   */
+  private personal(now: number, model: MoodResting): MoodResting {
+    const elapsed = this.lastEvaluation === undefined ? 0 : clamp(now - this.lastEvaluation, 0, 1000);
+    const active = !this.hidden && this.leftAt === undefined && this.lastActivity !== undefined && now - this.lastActivity <= ACTIVE_MS;
+    const result = { ...model };
+    for (const name of ['frustrated', 'confused', 'lost'] as const) {
+      if (this.personalize && active && elapsed) {
+        const weight = 1 - decay(elapsed, RESTING_HALF_LIFE_MS);
+        this.resting[name] = clamp(this.resting[name] + (model[name] - this.resting[name]) * weight, 0, MAX_RESTING);
+      }
+      const rest = this.resting[name];
+      result[name] = rest > 0 ? clamp((model[name] - rest) / (1 - rest)) : model[name];
+    }
+    return result;
   }
 
   private awayScore(now: number, features: Record<string, number>): number {
@@ -356,6 +396,9 @@ export class MoodEngine {
     let winding = 0;
     let turnBacks = 0;
     let jerk = 0;
+    // Fastest segment 250 to 700 ms before each one, kept as a monotonic window so the scan stays linear.
+    const fastest: number[] = [];
+    let windowNext = 0;
     for (let index = 1; index < segments.length; index++) {
       const previous = segments[index - 1];
       const segment = segments[index];
@@ -365,9 +408,13 @@ export class MoodEngine {
       if (now - segment.time <= 1000 && Math.abs(turn) > Math.PI * 2 / 3 && segment.speed > 250 && previous.speed > 250) shakeReversals++;
       // Reversals are back-and-forth, not rotation, so only gentler turns count towards winding.
       if (now - segment.time <= 3000 && Math.abs(turn) < Math.PI * 2 / 3) winding += turn;
+      while (windowNext < segments.length && segments[windowNext].time <= segment.time - 250) {
+        while (fastest.length && segments[fastest.at(-1)!].speed <= segments[windowNext].speed) fastest.pop();
+        fastest.push(windowNext++);
+      }
+      while (fastest.length && segments[fastest[0]].time < segment.time - 700) fastest.shift();
       if (Math.abs(turn) > Math.PI * 2 / 3) {
-        const earlier = segments.filter(s => s.time >= segment.time - 700 && s.time <= segment.time - 250);
-        const earlierSpeed = Math.max(0, ...earlier.map(s => s.speed));
+        const earlierSpeed = fastest.length ? segments[fastest[0]].speed : 0;
         if (earlierSpeed > 150 && previous.speed < 0.5 * earlierSpeed && segment.speed < earlierSpeed) {
           turnBacks += decay(now - segment.time, 4000);
         }
@@ -381,9 +428,12 @@ export class MoodEngine {
 
     // Orbiting: consistent turning over the last 3 s within a bounded area, with no press.
     const orbitMoves = moves.filter(move => now - move.time <= 3000);
-    const xs = orbitMoves.map(move => move.x);
-    const ys = orbitMoves.map(move => move.y);
-    const span = orbitMoves.length ? Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) : 0;
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const move of orbitMoves) {
+      minX = Math.min(minX, move.x); maxX = Math.max(maxX, move.x);
+      minY = Math.min(minY, move.y); maxY = Math.max(maxY, move.y);
+    }
+    const span = orbitMoves.length ? Math.hypot(maxX - minX, maxY - minY) : 0;
     const pressedRecently = this.presses.some(press => now - press.time <= 3000);
     const circling = Math.abs(winding) / (2 * Math.PI);
     const orbit = span >= 30 && span <= 500 && !pressedRecently ? clamp((circling - 0.75) / 1) : 0;
@@ -519,4 +569,14 @@ export class MoodEngine {
       paceRatio: round(speed / this.baselineSpeed), hidden: Number(this.hidden), outside: Number(this.leftAt !== undefined)
     };
   }
+}
+
+/** Reads a stored resting level, ignoring anything out of range. */
+export function parseResting(value: unknown): MoodResting {
+  const source = value && typeof value === 'object' ? value as Record<string, unknown> : {};
+  const level = (name: string) => {
+    const number = Number(source[name]);
+    return Number.isFinite(number) ? clamp(number, 0, MAX_RESTING) : 0;
+  };
+  return { frustrated: level('frustrated'), confused: level('confused'), lost: level('lost') };
 }

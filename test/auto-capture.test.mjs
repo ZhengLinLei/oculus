@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { setMaxListeners } from 'node:events';
 import test from 'node:test';
-import { Oculus, inspectAutoTargets, routeLabel } from 'oculus';
-import { validBatch, validEvent } from 'oculus/contracts';
+import { Oculus, inspectAutoTargets, routeLabel } from '@zll/oculus';
+import { validBatch, validEvent } from '@zll/oculus/contracts';
 import { h, installDom } from './fixtures/fake-dom.mjs';
 
 function storage() {

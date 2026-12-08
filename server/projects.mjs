@@ -7,7 +7,7 @@ import { supportTickets } from './support.mjs';
 import { sectionReferences } from './references.mjs';
 import { projectStorage } from './project-storage.mjs';
 import { operationalReport, startOperations } from './operations.mjs';
-import { isLabel } from 'oculus/contracts';
+import { isLabel } from '@zll/oculus/contracts';
 import { sectionMaps, viewportGroup } from '../analytics/analytics.js';
 import { moodSummary } from '../analytics/mood-analytics.js';
 import { eventApi } from './core/event-api.mjs';

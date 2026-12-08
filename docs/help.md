@@ -1,10 +1,10 @@
 # Help component
 
-`oculus/help` is a ready-to-use callout that offers help when a visitor seems stuck. It watches mood on the device (the same engine as [mood recognition](mood-recognition.md)). When someone looks frustrated or confused, presses a disabled control or rage-clicks, it shows a short tip next to the control they were using. It renders in its own shadow root, so page CSS cannot break it and its CSS does not leak. The only data it reports is what the visitor did with the offer, as `help` events, through your tracker.
+`@zll/oculus/help` is a ready-to-use callout that offers help when a visitor seems stuck. It watches mood on the device (the same engine as [mood recognition](mood-recognition.md)). When someone looks frustrated or confused, presses a disabled control or rage-clicks, it shows a short tip next to the control they were using. It renders in its own shadow root, so page CSS cannot break it and its CSS does not leak. The only data it reports is what the visitor did with the offer, as `help` events, through your tracker.
 
 ```ts
-import { Oculus } from 'oculus';
-import { attachHelp } from 'oculus/help';
+import { Oculus } from '@zll/oculus';
+import { attachHelp } from '@zll/oculus/help';
 
 const tracker = new Oculus('/analytics/oculus', { mood: true });
 tracker.start('checkout');

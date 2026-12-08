@@ -292,7 +292,7 @@ body.has-shell .page { margin-left: var(--rail-w); }
 }
 .btn-filled:disabled, button.btn-filled:disabled { background: rgba(60, 64, 67, .12); border-color: transparent; color: rgba(60, 64, 67, .38); }
 .icon-btn, button.icon-btn {
-  width: 40px; height: 40px; padding: 0; border-radius: 50%; border: 0; background: transparent; color: var(--text-muted);
+  width: 40px; height: 40px; padding: 0; border-radius: 50%; border: 0; background: transparent; color: var(--text-muted); justify-content: center; align-items: center; display: flex;
 }
 .icon-btn:hover, button.icon-btn:hover { background: var(--surface-3); color: var(--text); }
 .icon-btn .icon { width: 24px; height: 24px; }

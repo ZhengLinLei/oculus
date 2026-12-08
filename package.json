@@ -1,5 +1,5 @@
 {
-  "name": "oculus",
+  "name": "@zll/oculus",
   "version": "0.1.0",
   "description": "Privacy-first website interaction analytics SDK with on-device mood recognition, a reference backend and dashboards.",
   "type": "module",
@@ -9,6 +9,11 @@
       "types": "./dist/src/index.d.ts",
       "import": "./dist/oculus.mjs",
       "default": "./dist/oculus.js"
+    },
+    "./lite": {
+      "types": "./dist/src/index.d.ts",
+      "import": "./dist/oculus-lite.mjs",
+      "default": "./dist/oculus-lite.min.js"
     },
     "./react": {
       "types": "./dist/src/react.d.ts",
@@ -33,6 +38,7 @@
     },
     "./browser": "./dist/oculus.js",
     "./browser.min": "./dist/oculus.min.js",
+    "./browser.lite": "./dist/oculus-lite.min.js",
     "./debug/browser": "./dist/oculus-debug.js",
     "./help/browser": "./dist/oculus-help.js"
   },
@@ -44,16 +50,21 @@
     "dist",
     "contracts",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE",
     "docs",
+    "!docs/assets/*.gif",
     "examples"
   ],
   "scripts": {
     "build": "tsc && node scripts/bundle.mjs",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.analytics.json",
     "demo": "npm run build && node demo/server.mjs",
     "test": "npm run build && node --test test/*.test.mjs",
-    "serve": "npm run build && node server/start.mjs"
+    "serve": "npm run build && node server/start.mjs",
+    "size": "node scripts/size.mjs --budget",
+    "test:browser": "node test/browser-smoke.mjs && node test/browser-mood.mjs",
+    "release:check": "node scripts/release-check.mjs"
   },
   "peerDependencies": {
     "@angular/core": ">=17",

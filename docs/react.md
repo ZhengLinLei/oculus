@@ -1,13 +1,13 @@
 # React
 
-`oculus/react` wraps the SDK for React 18 and later. It is optional: the core has no React dependency, and a plain [script tag](build.md#script-tag-the-usual-case) works in any site, React or not.
+`@zll/oculus/react` wraps the SDK for React 18 and later. It is optional: the core has no React dependency, and a plain [script tag](build.md#script-tag-the-usual-case) works in any site, React or not.
 
 ```sh
-npm install oculus
+npm install @zll/oculus
 ```
 
 ```tsx
-import { OculusProvider, useMood, useOculus } from 'oculus/react';
+import { OculusProvider, useMood, useOculus } from '@zll/oculus/react';
 
 export function App({ route, consent }) {
   return (

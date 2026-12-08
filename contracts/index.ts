@@ -187,3 +187,5 @@ export { exampleRegistry } from './presets.js';
 export {
   isLabel, isSamplingRate, isUuid, safeDomAttribute, safeDomStyle, safeDomTag, safeDomValue, validBatch, validDomMutation, validDomNode, validEvent
 } from './validation.js';
+export { baselineKinds, eventFor, eventKinds, legacyEvent } from './compat.js';
+export type { EventKind, ReceiverKinds } from './compat.js';

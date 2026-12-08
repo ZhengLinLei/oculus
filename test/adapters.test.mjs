@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { bindReactRouter, bindVueRouter, componentAttributes } from 'oculus';
+import { bindReactRouter, bindVueRouter, componentAttributes } from '@zll/oculus';
 
 test('router adapters report committed route changes using caller-provided labels', () => {
   const views = [];

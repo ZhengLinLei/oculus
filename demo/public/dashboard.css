@@ -65,6 +65,23 @@ button.scorecard:focus-visible { box-shadow: inset 0 0 0 2px var(--primary); bor
 .replay-legend .swatch-away { background: repeating-linear-gradient(-45deg, rgba(26,115,232,.5) 0 3px, transparent 3px 6px); }
 .replay-legend i.swatch-idle, .replay-legend i.swatch-away { border-radius: 0; width: 18px; height: 8px; }
 
+/* Human labels under the timeline, for evaluating mood recognition. */
+.replay-markers .segment.label {
+  top: auto; bottom: -10px; height: 5px; margin: 0; mix-blend-mode: normal; background: var(--c, #5f6368); opacity: .75;
+}
+.replay-markers .segment.label.none { background: repeating-linear-gradient(90deg, #5f6368 0 3px, transparent 3px 6px); }
+.replay-markers .segment.label.open { opacity: .4; }
+.replay-legend i.swatch-label { border-radius: 0; width: 18px; height: 5px; background: #5f6368; }
+.replay-label-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.replay-label-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13px; }
+.replay-label-list li { display: flex; align-items: center; gap: 8px; }
+.replay-label-list li i { width: 10px; height: 10px; border-radius: 2px; background: var(--c, #5f6368); flex: none; }
+.replay-label-list li button { margin-left: auto; }
+#replay-evaluation { margin-top: 16px; display: grid; gap: 8px; justify-items: start; }
+#replay-evaluation table td, #replay-evaluation table th { text-align: right; padding: 4px 10px; }
+#replay-evaluation table th:first-child, #replay-evaluation table td:first-child { text-align: left; }
+#replay-evaluation tr.best td { font-weight: 600; }
+
 /* Heatmaps on the recorded page. */
 .page-host, .page-layer { position: relative; }
 .page-layer iframe { background: #fff; }

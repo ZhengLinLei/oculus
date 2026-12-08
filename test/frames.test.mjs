@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
-import { bindFrameSession } from 'oculus';
+import { bindFrameSession } from '@zll/oculus';
 
 test('frame binding only answers the configured frame and exact origin, then detaches', t => {
   const mockWindow = new EventTarget();

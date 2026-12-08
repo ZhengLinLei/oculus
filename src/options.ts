@@ -53,4 +53,10 @@ export interface OculusOptions {
   credentials?: RequestCredentials;
   eventToken?: string;
   offlineBufferMs?: number;
+  /**
+   * Default true: ask the receiver (`GET {endpoint}/version`) which event kinds it accepts, once per tab, before
+   * the first send. A receiver that lists `kinds` gets only those; one that does not gets the original version 1
+   * contract, with later kinds and fields left out. false sends everything.
+   */
+  negotiate?: boolean;
 }

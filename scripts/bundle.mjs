@@ -18,9 +18,21 @@ if(typeof exports==='object'&&typeof module==='object'){${commonJs}}else{globalT
 };
 const classic = wrap(await text(iife));
 const minified = wrap(await text({ ...iife, minify: true }));
+// Lite core: mood recognition and DOM replay are swapped for small stand-ins (src/lite) that warn when their
+// option is set. Everything else, including the API, is the same.
+const liteModules = {
+  name: 'lite-modules',
+  setup(build) {
+    const swaps = { './capture/mood.js': 'capture-mood.ts', './capture/dom-replay.js': 'capture-dom-replay.ts', './mood.js': 'mood.ts', './mood-reader.js': 'mood-reader.ts' };
+    build.onResolve({ filter: /^\.\/(?:capture\/)?(?:mood|mood-reader|dom-replay)\.js$/ }, args =>
+      /src[\\/]index\.ts$/.test(args.importer) && swaps[args.path] ? { path: root + 'src/lite/' + swaps[args.path] } : undefined);
+  }
+};
+const lite = wrap(await text({ ...iife, minify: true, plugins: [liteModules] }));
+const liteModule = await text({ entryPoints: ['src/bundle.ts'], format: 'esm', plugins: [liteModules] });
 // ES module for bundlers and <script type="module">.
 const esm = await text({ entryPoints: ['src/bundle.ts'], format: 'esm' });
-// Framework bindings import the core ES module next to them, the same file `import 'oculus'`
+// Framework bindings import the core ES module next to them, the same file `import '@zll/oculus'`
 // resolves to, so apps keep one copy of it.
 const coreFromPackage = {
   name: 'core-from-package',
@@ -71,6 +83,8 @@ await writeFile(new URL('../dist/package.json', import.meta.url), '{"type":"comm
 await writeFile(new URL('../dist/oculus.js', import.meta.url), classic);
 await writeFile(new URL('../dist/oculus.min.js', import.meta.url), minified);
 await writeFile(new URL('../dist/oculus.mjs', import.meta.url), esm);
+await writeFile(new URL('../dist/oculus-lite.min.js', import.meta.url), lite);
+await writeFile(new URL('../dist/oculus-lite.mjs', import.meta.url), liteModule);
 await writeFile(new URL('../dist/react.mjs', import.meta.url), react);
 await writeFile(new URL('../dist/angular.mjs', import.meta.url), angular);
 await writeFile(new URL('../dist/debug.mjs', import.meta.url), debugModule);

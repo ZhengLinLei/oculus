@@ -1,5 +1,5 @@
-import { MoodEngine } from './mood.js';
-import type { MoodClassifier, MoodName, MoodObservation, MoodReading, MoodTarget } from './mood.js';
+import { MoodEngine, parseResting } from './mood.js';
+import type { MoodClassifier, MoodName, MoodObservation, MoodReading, MoodResting, MoodTarget } from './mood.js';
 
 export interface MoodReaderOptions {
   scope?: Element | Document;
@@ -7,8 +7,13 @@ export interface MoodReaderOptions {
   windowMs?: number;
   /** Moods that raise `reaction`; default frustrated, confused and lost. */
   reactTo?: MoodName[];
-  /** localStorage key for the personal pace baseline; null keeps it in memory only. */
+  /**
+   * localStorage key for the personal baseline (pointer pace and resting mood levels); null keeps it in memory
+   * only.
+   */
   baselineKey?: string | null;
+  /** Learn this person's resting mood levels and measure scores above them. Default true. */
+  personalize?: boolean;
   /** Elements inside matching subtrees are not observed. */
   ignoreSelector?: string;
   /** Write `data-mood` and `--mood` on the scope element. Default true; developer tools pass false. */
@@ -28,6 +33,10 @@ export interface MoodReader {
    * signal: 'dead_click', time }`). `time` uses the reader's clock (`performance.now()` by default).
    */
   push(observation: MoodObservation): void;
+  /** The learned personal baseline: typical pointer pace in px/s and resting level of each mood. */
+  baseline(): { speed: number; resting: MoodResting };
+  /** Forgets the personal baseline, in memory and in storage. */
+  resetBaseline(): void;
 }
 
 const INTERACTIVE = 'button, a[href], input, select, textarea, summary, label, [role="button"], [role="link"], ' +
@@ -67,13 +76,18 @@ function describe(element: Element): MoodTarget {
   };
 }
 
-function readBaseline(key: string | null): number | undefined {
-  if (!key) return;
+/** Reads `{speed, resting}`, or the plain pace number earlier versions stored. */
+function readBaseline(key: string | null): { speed?: number; resting?: MoodResting } {
+  if (!key) return {};
   try {
-    const value = Number(localStorage.getItem(key));
-    return Number.isFinite(value) && value > 0 ? value : undefined;
+    const raw = localStorage.getItem(key);
+    if (!raw) return {};
+    const value: unknown = JSON.parse(raw);
+    const stored = typeof value === 'number' ? { speed: value } : value && typeof value === 'object' ? value as Record<string, unknown> : {};
+    const speed = Number(stored.speed);
+    return { speed: Number.isFinite(speed) && speed > 0 ? speed : undefined, resting: stored.resting ? parseResting(stored.resting) : undefined };
   } catch {
-    return undefined;
+    return {};
   }
 }
 
@@ -89,9 +103,10 @@ export function createMoodReader(options: MoodReaderOptions = {}): MoodReader {
   const ignoreSelector = options.ignoreSelector ?? '[data-mood-ignore]';
   const reflect = options.reflect !== false;
   const baselineKey = options.baselineKey === undefined ? 'oculus.mood-baseline' : options.baselineKey;
+  const stored = readBaseline(baselineKey);
   const engine = new MoodEngine({
     windowMs: options.windowMs, reactTo: options.reactTo, classifier: options.classifier,
-    baselineSpeed: readBaseline(baselineKey),
+    baselineSpeed: stored.speed, resting: stored.resting, personalize: options.personalize,
     bounds: () => {
       const rect = root.getBoundingClientRect?.();
       return rect ? { x: rect.left, y: rect.top, width: rect.width, height: rect.height } : null;
@@ -112,7 +127,12 @@ export function createMoodReader(options: MoodReaderOptions = {}): MoodReader {
   function saveBaseline(): void {
     if (!baselineKey) return;
     try {
-      localStorage.setItem(baselineKey, String(Math.round(engine.baselineSpeed)));
+      const round = (value: number) => Math.round(value * 1000) / 1000;
+      const { frustrated, confused, lost } = engine.resting;
+      localStorage.setItem(baselineKey, JSON.stringify({
+        speed: Math.round(engine.baselineSpeed),
+        resting: { frustrated: round(frustrated), confused: round(confused), lost: round(lost) }
+      }));
     } catch {
       // Memory-only baseline.
     }
@@ -250,6 +270,19 @@ export function createMoodReader(options: MoodReaderOptions = {}): MoodReader {
     },
     push(observation) {
       if (listeners) push(observation);
+    },
+    baseline() {
+      return { speed: Math.round(engine.baselineSpeed), resting: { ...engine.resting } };
+    },
+    resetBaseline() {
+      engine.baselineSpeed = 600;
+      engine.resting = parseResting(undefined);
+      if (!baselineKey) return;
+      try {
+        localStorage.removeItem(baselineKey);
+      } catch {
+        // Nothing stored.
+      }
     }
   };
 }

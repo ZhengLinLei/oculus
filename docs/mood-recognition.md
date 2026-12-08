@@ -22,11 +22,12 @@ The engine evaluates every 250 ms (`stepMs`) over an 8 s sliding window (`window
 - **Reaction** (`reaction`, 0..1) is a smoothed value suitable for a CSS variable. It starts to rise at a score of 0.30 (`MOOD_REACTION_START`) and is full at the 0.65 alert line (`MOOD_ALERT`). It rises within about 0.1 s and holds for about 1 s once calm, then decays over about 3 s. It is 0 while away or hidden, and it only follows the states in `reactTo`.
 - **Input.** Each reading has `input`: the latest kind of input (`pointer`, `touch` or `keyboard`). Keyboard input is focus moved by Tab and the activation and Escape keys; typing does not change it.
 - **Pace baseline.** The engine keeps a slow moving average of the visitor's pointer speed, which `paceRatio` compares against. The reader stores it in `localStorage` under `baselineKey`. Set `baselineKey: null` to keep it in memory only.
+- **Personal resting levels.** Some people always fidget, open sections at random or circle the pointer while reading. While the visitor is active, the engine slowly learns the resting level of each model (`frustrated`, `confused`, `lost`): halfway in about 10 minutes of activity, capped at 0.3. It then measures scores above that level: `(score − rest) ÷ (1 − rest)`. Strong evidence still reaches the alert threshold, and fast signals (shake, orbit, rage, disabled, error) are not affected. The level is stored with the pace baseline as `{"speed":600,"resting":{...}}`. `reader.baseline()` reads it, `reader.resetBaseline()` forgets it, and the tracker's `reset()` clears it. Pass `personalize: false` to turn learning off; a stored level then still applies.
 
 ## API
 
 ```ts
-import { createMoodReader } from 'oculus';
+import { createMoodReader } from '@zll/oculus';
 
 const reader = createMoodReader({
   scope: document.querySelector('#checkout')!,   // default: document
@@ -64,7 +65,7 @@ Each `MoodReading` contains `time`, `mood`, `score`, `reaction`, `scores` (`lost
 `MoodEngine` has no DOM dependency, so it can run in tests, in a worker or over recorded data:
 
 ```ts
-import { MoodEngine } from 'oculus';
+import { MoodEngine } from '@zll/oculus';
 
 const engine = new MoodEngine();
 engine.push({ type: 'press', time: 0, x: 450, y: 320, interactive: false,
@@ -113,12 +114,23 @@ The demo's `analytics/mood-analytics.js` exports `moodSummary(events)`, which re
 - Inferring a visitor's state can be regulated processing. For example, emotion recognition is restricted in some workplace and education settings under the EU AI Act. The consent step is separate for that reason. Describe the processing in your privacy notice, keep it optional, and do not use it to profile individuals.
 - `start()` does nothing when the browser sends Global Privacy Control. Set `honorGlobalPrivacyControl: false` only if you have another lawful basis.
 
+## Evaluating against labels
+
+The weights are hand-tuned, so measure them on your own sessions before trusting a threshold:
+
+1. Open a session in the dashboard replay. Under **Label what you see**, pick a state, press **Start at playhead**, seek to where it ends and press **End at playhead**. Label calm stretches too, as `None`. Labels stay in this browser (`localStorage` key `oculus.replay.labels`), and **Download labels (JSON)** exports them.
+2. Every labelled page view is evaluated. Time in it that you did not label counts as calm. The table below the replay shows precision and recall per state for each score threshold from 0.50 to 0.95, and marks the best row by F1.
+3. To run the same evaluation elsewhere, call `moodEvaluation(events, labels, { thresholds, toleranceMs })` from `analytics/mood-analytics.js`. It is pure and runs in Node. Each label is `{ pageViewId, start, end, mood }` with times in event time. A recognized state counts as correct when a label of the same state covers it, ± `toleranceMs` (default 2 s). The result also has `best` per state and `confusion[recognized][labelled]`.
+
+Only states at or above the recognition threshold are reported as `mood` events, so the sweep can raise the threshold but not lower it below 0.5. Label at least a few dozen stretches of each state before you read the numbers.
+
 ## Limits
 
-- The weights are hand-tuned and have not been validated against labelled sessions. Treat scores as relative indicators, and compare them across releases or pages rather than reading them as absolutes.
+- The weights are hand-tuned and have not been validated against a public labelled dataset; use the evaluation above on your own sessions. Treat scores as relative indicators, and compare them across releases or pages rather than reading them as absolutes.
 - Touch input has no hover, so hover-based confusion and pointer-leave rules apply to mouse and pen only. Rage taps, missed taps and zooms make up part of the difference, but only while the tracker runs with `touchSignals`.
 - Disabled controls often receive no pointer events. The reader hit-tests the press position with `elementFromPoint`, which can fail under overlays.
 - Keyboard users are covered by focus and key signals, which are fewer and weaker than pointer ones. Screen reader browse modes move a virtual cursor without focus or key events reaching the page, so those users still produce almost nothing. Read the coverage table before concluding that any group is fine.
+- Personal levels adapt to a person over visits, but they also adapt to a page that is confusing every time. Compare pages with `personalize: false` or in a fresh profile when you evaluate the design itself.
 - `lost` needs several seconds of evidence. `frustrated` and `confused` can be recognized within about 0.5 s from fast signals.
 
 ## Plugging in an external classifier
@@ -126,7 +138,7 @@ The demo's `analytics/mood-analytics.js` exports `moodSummary(events)`, which re
 Pass `classifier` to replace the built-in class strengths. It receives the `features` record and returns strengths or probabilities from 0 to 1 for `none`, `lost`, `confused` and `frustrated`. Missing classes count as 0. Fast signals, the `away` rule, mood selection and the reaction smoothing still apply. If the classifier throws, the built-in strengths are used for that step.
 
 ```ts
-import { createMoodReader, defaultMoodClassifier } from 'oculus';
+import { createMoodReader, defaultMoodClassifier } from '@zll/oculus';
 
 const reader = createMoodReader({
   classifier: features => {

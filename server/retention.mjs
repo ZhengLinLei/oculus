@@ -1,4 +1,4 @@
-import { isUuid } from 'oculus/contracts';
+import { isUuid } from '@zll/oculus/contracts';
 import { readJson, serialQueue, writeAtomic } from './core/files.mjs';
 
 const DAY_MS = 86_400_000;

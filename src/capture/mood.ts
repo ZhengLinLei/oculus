@@ -30,6 +30,17 @@ export class MoodCapture {
     this.reader?.push({ type: 'signal', signal, time: (this.options.clock ?? (() => performance.now()))() });
   }
 
+  /** Forgets this visitor's learned baseline (pace and resting mood levels). */
+  forget(): void {
+    const key = this.options.baselineKey === undefined ? 'oculus.mood-baseline' : this.options.baselineKey;
+    if (!key) return;
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      // Nothing stored.
+    }
+  }
+
   stop(): void {
     this.end();
     this.reader?.stop();

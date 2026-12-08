@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { MoodEngine, MOOD_ALERT } from 'oculus';
+import { MoodEngine, MOOD_ALERT } from '@zll/oculus';
 
 const rect = (x, y, width = 120, height = 40) => ({ x, y, width, height });
 const control = (label, extra = {}) => ({ label, tag: 'button', disabled: false, invalid: false, rect: rect(400, 300), ...extra });
@@ -160,7 +160,7 @@ test('an external classifier can replace the built-in class strengths', () => {
 test('the synthetic data includes valid mood events that the dashboard summary aggregates', async () => {
   const { syntheticBatches } = await import('../demo/synthetic.mjs');
   const { moodSummary } = await import('../analytics/mood-analytics.js');
-  const { validBatch, exampleRegistry } = await import('oculus/contracts');
+  const { validBatch, exampleRegistry } = await import('@zll/oculus/contracts');
   const batches = syntheticBatches(Date.UTC(2026, 11, 7));
   assert.ok(batches.every(batch => validBatch(batch, exampleRegistry)));
   const events = batches.flatMap(({ visitorId, sessionId, events }) => events.map(event => ({ ...event, visitorId, sessionId })));
@@ -248,4 +248,82 @@ test('keyboard users: repeated activation is rage, tabbing back and forth confus
   const calm = replay(straight, { until: 4000 }).readings.at(-1);
   assert.equal(calm.mood, null);
   assert.equal(calm.input, 'keyboard');
+});
+
+test('personal baseline: a resting level learned from a fidgety person lowers model scores, not fast signals', () => {
+  // Someone who opens section after section while browsing normally keeps a little "lost" evidence going.
+  const fidget = [];
+  for (let index = 0; index <= 20; index++) {
+    const time = index * 3000;
+    fidget.push({ type: 'move', time, x: 200 + (index % 5) * 120, y: 300 });
+    fidget.push({ type: 'press', time, x: 200, y: 300, target: control('Section ' + (index % 4)), interactive: true });
+  }
+  const plain = replay(fidget, { until: 60_000, step: 500, engine: new MoodEngine({ personalize: false }) }).readings.at(-1);
+  const learned = new MoodEngine({ resting: { lost: 0.25, frustrated: 0.2 } });
+  const personal = replay(fidget, { until: 60_000, step: 500, engine: learned }).readings.at(-1);
+  assert.ok(plain.scores.lost > 0.35, JSON.stringify(plain.scores));
+  assert.ok(personal.scores.lost < plain.scores.lost - 0.1, `${personal.scores.lost} vs ${plain.scores.lost}`);
+  assert.ok(learned.resting.lost > 0.2 && learned.resting.lost <= 0.3);
+
+  // Learning is slow and capped: a minute of activity barely moves a fresh baseline.
+  const fresh = new MoodEngine();
+  replay(fidget, { until: 60_000, step: 500, engine: fresh });
+  assert.ok(fresh.resting.lost > 0 && fresh.resting.lost < 0.05, String(fresh.resting.lost));
+  assert.deepEqual(new MoodEngine({ resting: { lost: 9, confused: -1, frustrated: 'x' } }).resting, { frustrated: 0, confused: 0, lost: 0.3 });
+
+  // A shake is still a shake for someone with a high resting frustration.
+  const shake = [];
+  for (let index = 0; index < 48; index++) shake.push({ type: 'move', time: 25 * index, x: 500 + [0, 40, 0, -40][index % 4], y: 300 });
+  const reading = replay(shake, { until: 1200, step: 100, engine: new MoodEngine({ resting: { frustrated: 0.3 } }) }).readings.at(-1);
+  assert.equal(reading.fastKind, 'shake');
+  assert.equal(reading.mood, 'frustrated');
+});
+
+test('the engine stays fast with a dense window of observations', () => {
+  // 120 Hz pointer, presses, scrolls and keys for 8 s: a worst case for the window.
+  const engine = new MoodEngine();
+  for (let time = 0; time < 8000; time += 8) {
+    engine.push({ type: 'move', time, x: 400 + 300 * Math.sin(time / 90), y: 300 + 200 * Math.cos(time / 130), target: time % 400 < 200 ? control('A') : null });
+    if (time % 160 === 0) engine.push({ type: 'press', time, x: 400, y: 300, target: control('B'), interactive: time % 320 === 0 });
+    if (time % 96 === 0) engine.push({ type: 'scroll', time, dy: time % 192 ? 40 : -40 });
+    if (time % 200 === 0) engine.push({ type: 'key', time, deletion: true, invalidField: false });
+  }
+  engine.evaluate(8000);
+  const runs = 50;
+  const started = performance.now();
+  for (let index = 0; index < runs; index++) engine.evaluate(8000 + index);
+  const each = (performance.now() - started) / runs;
+  // The reader evaluates every 250 ms; a few ms per evaluation even here leaves the main thread free.
+  assert.ok(each < 8, `${each.toFixed(2)} ms per evaluation`);
+});
+
+test('mood evaluation scores recognized states against replay labels and sweeps the threshold', async () => {
+  const { moodEvaluation } = await import('../analytics/mood-analytics.js');
+  const mood = (pageViewId, time, value, score) => ({ kind: 'mood', pageViewId, sessionId: 's', time, mood: value, score });
+  const events = [
+    mood('a', 1000, 'frustrated', 0.9),   // inside a frustrated label
+    mood('a', 9000, 'frustrated', 0.55),  // outside any label: none
+    mood('a', 20_000, 'confused', 0.7),   // inside a lost label
+    mood('b', 5000, 'lost', 0.8),         // inside a lost label
+    mood('c', 5000, 'frustrated', 0.99)   // view without labels: not evaluated
+  ];
+  const labels = [
+    { pageViewId: 'a', start: 500, end: 3000, mood: 'frustrated' },
+    { pageViewId: 'a', start: 18_000, end: 25_000, mood: 'lost' },
+    { pageViewId: 'b', start: 4000, end: 8000, mood: 'lost' },
+    { pageViewId: 'b', start: 20_000, end: 22_000, mood: 'frustrated' },
+    { pageViewId: 'b', start: 0, end: 1, mood: 'bogus' }
+  ];
+  const result = moodEvaluation(events, labels, { thresholds: [0.5, 0.6], toleranceMs: 500 });
+  assert.equal(result.views, 2);
+  assert.deepEqual(result.labels, { frustrated: 2, confused: 0, lost: 2, none: 0 });
+  const [low, high] = result.sweep;
+  assert.deepEqual(low.moods.frustrated, { tp: 1, fp: 1, fn: 1, precision: 0.5, recall: 0.5, f1: 0.5 });
+  assert.deepEqual(high.moods.frustrated, { tp: 1, fp: 0, fn: 1, precision: 1, recall: 0.5, f1: 0.667 });
+  assert.deepEqual(low.moods.lost, { tp: 1, fp: 0, fn: 1, precision: 1, recall: 0.5, f1: 0.667 });
+  assert.equal(low.moods.confused.precision, 0);
+  assert.equal(low.moods.confused.recall, null);
+  assert.deepEqual(result.best.frustrated, { threshold: 0.6, precision: 1, recall: 0.5, f1: 0.667 });
+  assert.equal(result.confusion.confused.lost, 1);
+  assert.equal(result.confusion.frustrated.none, 1);
 });

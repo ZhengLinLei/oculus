@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 import test from 'node:test';
+import { eventKinds } from '@zll/oculus/contracts';
 import { demoHandler } from '../demo/server.mjs';
 
 function open() {
@@ -103,7 +104,7 @@ test('the original protocol fixture still ingests and the receiver advertises it
   const { get, send } = open();
   const original = JSON.parse(await readFile(new URL('./fixtures/protocol-v1-original.json', import.meta.url), 'utf8'));
   const capabilities = await get('/api/version');
-  assert.deepEqual(await capabilities.json(), { versions: [1], maxBatch: 40 });
+  assert.deepEqual(await capabilities.json(), { versions: [1], maxBatch: 40, kinds: [...eventKinds] });
   assert.equal((await send({ ...original, version: 2 })).status, 400);
   const response = await send(original);
   assert.deepEqual(await response.json(), { version: 1, accepted: 2 });

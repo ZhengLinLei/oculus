@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { isLabel } from 'oculus/contracts';
+import { isLabel } from '@zll/oculus/contracts';
 import { readJson, writeAtomic } from './core/files.mjs';
 import { json, readBody, rejectOversized } from './core/http.mjs';
 

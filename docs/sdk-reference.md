@@ -3,8 +3,8 @@
 ## Constructor
 
 ```ts
-import { Oculus, annotate, bindRoutes, confirmedAction, inspectAnnotations } from 'oculus';
-import { exampleRegistry } from 'oculus/contracts';
+import { Oculus, annotate, bindRoutes, confirmedAction, inspectAnnotations } from '@zll/oculus';
+import { exampleRegistry } from '@zll/oculus/contracts';
 
 const tracker = new Oculus('/analytics/oculus', {
   namespace: 'store-production',
@@ -36,6 +36,7 @@ tracker.start('storefront');
 | `diagnostics` | Receives total dropped events, pending events and retry delay after queue changes. |
 | `inspectBatch` | Receives the exact outgoing JSON body for development diagnostics. Use with test data. |
 | `offlineBufferMs` | Maximum age for restoring unsent events from same-tab session storage, up to 24 hours. Capture must restart before restore. The queue is bounded and periodic retries back off up to a minute. |
+| `negotiate` | Default `true`. Before the first send the queue asks `GET {endpoint}/version` which event kinds the receiver accepts and remembers the answer for the tab. A receiver that lists `kinds` gets only those. One without the list, or a 4xx, gets the original version 1 contract: later kinds (presence, click intent, dead clicks, help) are left out and later fields are stripped. An unreachable receiver is asked again on the next flush. `false` sends everything. `inspect()` reports `receiver` and `unsupportedEvents`. |
 | `autoCapture` | Off by default. `true` or `{ ignore, useText, sections, routes }`. Derives targets for unannotated controls and named sections; see [automatic capture](#automatic-capture). |
 | `domReplay` | Off by default. `true` or `{ roots, maskAllText, images, styles, maxSnapshotBytes, maxMutationBytesPerMinute }`. Records a masked, script-free DOM copy for replay; see [DOM replay](session-replay.md#dom-replay). |
 | `mood` | Off by default. `true` or [mood reader options](mood-recognition.md) to report recognized behavioural states as `mood` and `mood_end` events. Capture also requires `consent({ mood: true })`. |
@@ -144,7 +145,7 @@ const context = await requestFrameSession('https://parent.example');
 childTracker.start('embedded-checkout', context);
 ```
 
-Import the helpers from `oculus`. Both trackers must deliver to the same project. The parent matches the exact origin and the iframe window; the child validates the parent's origin and the response nonce. The child uses the received pseudonymous IDs in memory. Detach the binding and stop child capture when consent ends. If a parent session is renewed, restart the child with a fresh context. Positions remain relative to each document.
+Import the helpers from `@zll/oculus`. Both trackers must deliver to the same project. The parent matches the exact origin and the iframe window; the child validates the parent's origin and the response nonce. The child uses the received pseudonymous IDs in memory. Detach the binding and stop child capture when consent ends. If a parent session is renewed, restart the child with a fresh context. Positions remain relative to each document.
 
 Native scroll and pinch-to-zoom can cancel contact delivery. For an application-controlled surface, set `touch-action` on that surface and enable `detailedTouch`. Keep native scrolling on the surrounding page. The demo gesture pad exercises this distinction.
 
@@ -154,7 +155,7 @@ The [HTTP contract](../contracts/README.md) lists the serialized fields.
 ## Framework bindings and INP
 
 ```ts
-import { bindReactRouter, bindVueRouter, componentAttributes } from 'oculus';
+import { bindReactRouter, bindVueRouter, componentAttributes } from '@zll/oculus';
 
 // Use the relevant adapter for your router.
 const detach = bindReactRouter(tracker, router, location => knownRoutes[location.pathname]);

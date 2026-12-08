@@ -4,7 +4,7 @@ Oculus can record a simplified page model alongside pointer, scroll and action e
 
 ## Integrate
 
-When using a script tag, serve the repository build artifact `dist/oculus.min.js` (or the readable `dist/oculus.js`) at a URL you control. The SDK has one browser runtime file. It provides `window.Oculus` for the constructor and `window.OculusSDK` for helpers and contract constants. A package-based app can keep using `import { Oculus } from 'oculus'`.
+When using a script tag, serve the repository build artifact `dist/oculus.min.js` (or the readable `dist/oculus.js`) at a URL you control. The SDK has one browser runtime file. It provides `window.Oculus` for the constructor and `window.OculusSDK` for helpers and contract constants. A package-based app can keep using `import { Oculus } from '@zll/oculus'`.
 
 ```html
 <script src="/vendor/oculus.min.js"></script>
@@ -82,7 +82,7 @@ Open shadow roots, closed shadow roots, constructable (`adoptedStyleSheets`) sty
 
 ### What a receiver must do
 
-Accept and store `dom_snapshot` and `dom_mutations` like any other event (idempotent by event ID), validate them with `validBatch` from `oculus/contracts` (which rejects script-capable tags, `on*` attributes, script URLs, `@import` and legacy CSS expressions), keep them under the same access controls and retention as other replay data, and return all parts of a snapshot together with the page view's events. The player only plays snapshots whose parts are all present.
+Accept and store `dom_snapshot` and `dom_mutations` like any other event (idempotent by event ID), validate them with `validBatch` from `@zll/oculus/contracts` (which rejects script-capable tags, `on*` attributes, script URLs, `@import` and legacy CSS expressions), keep them under the same access controls and retention as other replay data, and return all parts of a snapshot together with the page view's events. The player only plays snapshots whose parts are all present.
 
 ### Playing DOM recordings
 

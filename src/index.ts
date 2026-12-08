@@ -1,5 +1,5 @@
 import { fastKinds, helpOffers, helpOutcomes, isLabel, isSamplingRate, moodNames, targetKinds, validBusinessEvent } from '../contracts/index.js';
-import type { FastKind as FastKindName, HelpOffer, HelpOutcome, PropertyValue, ReportedMood, SectionPosition, SessionHistory, Target } from '../contracts/index.js';
+import type { FastKind as FastKindName, HelpOffer, HelpOutcome, PropertyValue, ReceiverKinds, ReportedMood, SectionPosition, SessionHistory, Target } from '../contracts/index.js';
 import { AutoCapture, routeLabel, watchLocation } from './auto-capture.js';
 import { DomReplayCapture } from './capture/dom-replay.js';
 import { FormCapture } from './capture/forms.js';
@@ -35,7 +35,7 @@ function checkTarget(target: Target | undefined): void {
   if (target && (!targetKinds.includes(target.kind) || !isLabel(target.id))) throw new TypeError('Invalid target');
 }
 
-/** Live state for developer tools such as `oculus/debug`. Contains no event payloads. */
+/** Live state for developer tools such as `@zll/oculus/debug`. Contains no event payloads. */
 export interface OculusInspection {
   started: boolean;
   page: string;
@@ -46,10 +46,19 @@ export interface OculusInspection {
   moodConsent: boolean;
   /** The browser sends Global Privacy Control and the tracker honors it, so `start()` records nothing. */
   privacySignal: boolean;
+  /**
+   * What the receiver accepts: `all` (negotiation off), `legacy` (the original version 1 contract), the list of
+   * kinds it advertised, or `unknown` before it was asked. `unsupportedEvents` counts events left out because of it.
+   */
+  receiver: 'all' | 'legacy' | 'unknown' | string[];
+  unsupportedEvents: number;
   features: { mood: boolean; autoCapture: boolean; domReplay: boolean; replay: boolean; focus: boolean; lifecycle: boolean };
 }
 
 let latestInstance: Oculus | undefined;
+
+const receiverOf = (kinds: ReceiverKinds | undefined): OculusInspection['receiver'] =>
+  kinds === undefined ? 'unknown' : typeof kinds === 'object' ? [...kinds.kinds] : kinds;
 
 const navigationTypes = ['navigate', 'reload', 'back_forward', 'prerender'] as const;
 function navigationType(): typeof navigationTypes[number] | undefined {
@@ -212,11 +221,12 @@ export class Oculus {
     else this.mood?.stop();
   }
 
-  /** Stops capture, discards unsent events and forgets the visitor and session IDs. */
+  /** Stops capture, discards unsent events and forgets the visitor and session IDs, prediction calibration and mood baseline. */
   reset(): void {
     this.stop();
     this.identity.clear();
     this.insight.clearCalibration();
+    this.mood?.forget();
     this.moodConsent = false;
   }
 
@@ -239,7 +249,7 @@ export class Oculus {
     this.emit({ kind }, target);
   }
 
-  /** Records what happened to an offer of help, e.g. from `oculus/help`. `trigger` is the mood or fast signal behind it. */
+  /** Records what happened to an offer of help, e.g. from `@zll/oculus/help`. `trigger` is the mood or fast signal behind it. */
   trackHelp(state: 'shown' | 'accepted' | 'dismissed' | 'held_out', trigger: ReportedMood | FastKindName, target?: Target): void {
     checkTarget(target);
     if (!['shown', 'accepted', 'dismissed', 'held_out'].includes(state) ||
@@ -370,6 +380,7 @@ export class Oculus {
     return {
       started: !!this.listeners, page: this.page, visitorId: session?.visitorId ?? null, sessionId: session?.sessionId ?? null,
       endpoint: this.base.href, pendingEvents: this.queue.pendingEvents, moodConsent: this.moodConsent,
+      receiver: receiverOf(this.queue.receiverKinds), unsupportedEvents: this.queue.unsupportedEvents,
       privacySignal: settings.honorGlobalPrivacyControl !== false &&
         (globalThis.navigator as { globalPrivacyControl?: boolean } | undefined)?.globalPrivacyControl === true,
       features: {

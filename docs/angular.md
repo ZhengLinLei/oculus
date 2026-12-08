@@ -1,16 +1,16 @@
 # Angular
 
-`oculus/angular` adds Oculus to Angular 17 and later. It uses only functional APIs (providers, `inject`, signals), so it needs no `NgModule`, decorators or extra compiler step, and works with standalone and zoneless apps. A plain [script tag](build.md#script-tag-the-usual-case) also works in any Angular app.
+`@zll/oculus/angular` adds Oculus to Angular 17 and later. It uses only functional APIs (providers, `inject`, signals), so it needs no `NgModule`, decorators or extra compiler step, and works with standalone and zoneless apps. A plain [script tag](build.md#script-tag-the-usual-case) also works in any Angular app.
 
 ```sh
-npm install oculus
+npm install @zll/oculus
 ```
 
 ```ts
 // main.ts
 import { bootstrapApplication } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
-import { provideOculus, provideOculusRouter } from 'oculus/angular';
+import { provideOculus, provideOculusRouter } from '@zll/oculus/angular';
 
 bootstrapApplication(AppComponent, {
   providers: [

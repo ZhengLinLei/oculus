@@ -13,6 +13,7 @@ const emptyCounts = () => ({ frustrated: 0, confused: 0, lost: 0 });
 /**
  * @param {Array<object>} events stored events; only `kind: 'mood'` (state starts) are counted
  * @returns {{ total: number, byMood: Record<string, number>, byTrigger: Record<string, number>,
+ *   coverage: Array<{ input: string, views: number, moods: number, per100: number | null }>,
  *   topTargets: Array<{ target: string, count: number, frustrated: number, confused: number, lost: number }>,
  *   sessionsAffected: number, timeline: Array<{ day: string, frustrated: number, confused: number, lost: number }> }}
  * `byTrigger.none` counts states recognized without a fast signal. Targets are `kind/id` labels.
@@ -122,4 +123,83 @@ export function moodByStep(events, steps) {
     if (steps.length && reached === steps.length - 1) group.converted++;
   }
   return { rows: [before, ...rows], outcome };
+}
+
+const LABELS = [...MOODS, 'none'];
+const DEFAULT_THRESHOLDS = [0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95];
+
+/**
+ * Compares recognized states against human labels, such as the ones made while watching a replay, and sweeps the
+ * score threshold a state needs to count.
+ *
+ * Only page views with at least one label are evaluated. Within them, time not covered by a label counts as
+ * `none`. A `mood` event is a true positive when a label of the same mood covers its time (± `toleranceMs`), and
+ * otherwise a false positive. A labelled stretch is found (recall) when at least one recognized state of its mood
+ * falls inside it.
+ *
+ * @param {Array<object>} events stored events; only `kind: 'mood'` is used
+ * @param {Array<{ pageViewId: string, start: number, end: number, mood: string }>} labels times in event time (ms)
+ * @param {{ thresholds?: number[], toleranceMs?: number }} [options]
+ * @returns {{ views: number, labels: Record<string, number>,
+ *   sweep: Array<{ threshold: number, moods: Record<string, { tp: number, fp: number, fn: number,
+ *     precision: number | null, recall: number | null, f1: number | null }> }>,
+ *   best: Record<string, { threshold: number, precision: number | null, recall: number | null, f1: number } | null>,
+ *   confusion: Record<string, Record<string, number>> }}
+ * `confusion[recognized][labelled]` counts every recognized state (at the lowest threshold) by the label it fell in.
+ */
+export function moodEvaluation(events, labels, options = {}) {
+  const thresholds = [...(options.thresholds ?? DEFAULT_THRESHOLDS)].filter(Number.isFinite).sort((a, b) => a - b);
+  const tolerance = options.toleranceMs ?? 2000;
+  const byView = new Map();
+  for (const label of labels ?? []) {
+    if (!label?.pageViewId || !LABELS.includes(label.mood) || !(label.end >= label.start)) continue;
+    const list = byView.get(label.pageViewId) ?? [];
+    list.push(label);
+    byView.set(label.pageViewId, list);
+  }
+  const detections = (events ?? []).filter(event => event?.kind === 'mood' && MOODS.includes(event.mood) &&
+    byView.has(event.pageViewId) && Number.isFinite(event.time) && Number.isFinite(event.score));
+  const covers = (label, time) => time >= label.start - tolerance && time <= label.end + tolerance;
+  const labelledAs = event => byView.get(event.pageViewId).find(label => label.mood !== 'none' && covers(label, event.time))?.mood ?? 'none';
+  const counts = Object.fromEntries(LABELS.map(mood => [mood, 0]));
+  for (const list of byView.values()) for (const label of list) counts[label.mood]++;
+
+  const ratio = (a, b) => b ? Math.round(1000 * a / b) / 1000 : null;
+  const sweep = thresholds.map(threshold => {
+    const kept = detections.filter(event => event.score >= threshold);
+    /** @type {Record<string, { tp: number, fp: number, fn: number, precision: number | null, recall: number | null, f1: number | null }>} */
+    const moods = {};
+    for (const mood of MOODS) {
+      const mine = kept.filter(event => event.mood === mood);
+      const tp = mine.filter(event => byView.get(event.pageViewId).some(label => label.mood === mood && covers(label, event.time))).length;
+      const fp = mine.length - tp;
+      let found = 0;
+      for (const [view, list] of byView) {
+        for (const label of list) {
+          if (label.mood === mood && mine.some(event => event.pageViewId === view && covers(label, event.time))) found++;
+        }
+      }
+      const fn = counts[mood] - found;
+      const precision = ratio(tp, tp + fp);
+      const recall = ratio(found, counts[mood]);
+      const f1 = precision !== null && recall !== null && precision + recall > 0
+        ? Math.round(2000 * precision * recall / (precision + recall)) / 1000 : null;
+      moods[mood] = { tp, fp, fn, precision, recall, f1 };
+    }
+    return { threshold, moods };
+  });
+  /** @type {Record<string, { threshold: number, precision: number | null, recall: number | null, f1: number } | null>} */
+  const best = {};
+  for (const mood of MOODS) {
+    let top = null;
+    for (const row of sweep) {
+      const { precision, recall, f1 } = row.moods[mood];
+      if (f1 !== null && (!top || f1 > top.f1)) top = { threshold: row.threshold, precision, recall, f1 };
+    }
+    best[mood] = top;
+  }
+  const confusion = Object.fromEntries(MOODS.map(mood => [mood, Object.fromEntries(LABELS.map(label => [label, 0]))]));
+  const lowest = thresholds[0] ?? 0;
+  for (const event of detections) if (event.score >= lowest) confusion[event.mood][labelledAs(event)]++;
+  return { views: byView.size, labels: counts, sweep, best, confusion };
 }

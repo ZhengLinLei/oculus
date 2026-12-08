@@ -1,5 +1,5 @@
-// React bindings. Shipped as `oculus/react` (dist/react.mjs), with `react` as a peer dependency.
-// The bundle imports the core from ./oculus.mjs, the file `import "oculus"` resolves to, so an app gets one copy.
+// React bindings. Shipped as `@zll/oculus/react` (dist/react.mjs), with `react` as a peer dependency.
+// The bundle imports the core from ./oculus.mjs, the file `import "@zll/oculus"` resolves to, so an app gets one copy.
 import { createContext, createElement, useContext, useEffect, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import { Oculus, createMoodReader } from './index.js';

@@ -7,7 +7,7 @@
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
-import { MAX_BATCH, VERSION, validBatch } from 'oculus/contracts';
+import { MAX_BATCH, VERSION, eventKinds, validBatch } from '@zll/oculus/contracts';
 
 const DAY_MS = 86_400_000;
 const PAGE_SIZE = 20;
@@ -98,7 +98,7 @@ export function createReceiver({ file = 'oculus.sqlite', registry = {}, allowedO
       });
       return response.end();
     }
-    if (route === 'GET /version') return send(response, 200, { versions: [VERSION], maxBatch: MAX_BATCH });
+    if (route === 'GET /version') return send(response, 200, { versions: [VERSION], maxBatch: MAX_BATCH, kinds: eventKinds });
     if (route === 'POST /events') {
       const text = await body(request);
       if (text === null) return send(response, 413, { error: 'Batch too large' });

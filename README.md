@@ -12,6 +12,22 @@ Oculus is a frontend SDK for website interaction analytics. One script (`<script
 - `server/`: a larger reference backend with projects, roles, audit, alerts and an operations console.
 - `demo/`: a local demo store, dashboards, reports and the Mood lab (`npm run demo`).
 
+## See it
+
+**Demo store.** A visitor browses with the debug panel open: live click prediction, the locked Pay button, the mood reader turning to frustrated, and the help component explaining what is missing.
+
+<p align="center"><img src="docs/assets/demo.gif" alt="Demo store with the Oculus debug panel: click prediction while browsing, rage clicks on the disabled Pay button, mood turning to frustrated and the help component offering a hint" width="800"></p>
+
+**Dashboard.** Funnel and friction, heatmaps drawn on the recorded page (3D density and per section), the attention map, signals and the session replay.
+
+<p align="center"><img src="docs/assets/dashboard.gif" alt="Dashboard: signup funnel and friction, 3D and section heatmaps on the recorded page, attention map and session replay" width="800"></p>
+
+**Mood lab.** Scripted scenarios (rage clicks on a disabled button, a shaking pointer, circling, wandering) with the live reading, scores and features the classifier sees.
+
+<p align="center"><img src="docs/assets/mood.gif" alt="Mood lab: scenarios move the live reading between neutral, frustrated and confused, with the feature values behind each score" width="800"></p>
+
+The GIFs come from screen recordings converted with `node scripts/gif.mjs <video> docs/assets/<name>.gif` (ffmpeg).
+
 ## Quick start
 
 ```sh
@@ -21,7 +37,7 @@ npm run demo    # store at http://127.0.0.1:4173, plus /dashboard, /reports and 
 ```
 
 ```ts
-import { Oculus } from 'oculus';
+import { Oculus } from '@zll/oculus';
 
 const oculus = new Oculus('/analytics/oculus');
 oculus.start('product-detail'); // only after the visitor opts in
@@ -34,7 +50,25 @@ For a script tag, serve `dist/oculus.min.js` after `npm run build`. It defines `
 <script>new Oculus('/analytics/oculus').start('home');</script>
 ```
 
-The build also produces an ES module (`dist/oculus.mjs`) React bindings (`oculus/react`: `OculusProvider`, `useOculus`, `useMood`) and Angular bindings (`oculus/angular`: `provideOculus`, `provideOculusRouter`, `injectOculus`, `injectMood`), plus a development-only [debug addon](docs/debug.md) (`oculus/debug` or `oculus-debug.js`). See [build and packaging](docs/build.md), [React](docs/react.md) and [Angular](docs/angular.md).
+A typical setup: start after consent, opt in to mood recognition separately, and offer help when someone is stuck.
+
+```ts
+import { Oculus } from '@zll/oculus';
+import { attachHelp } from '@zll/oculus/help';
+
+const oculus = new Oculus('/analytics/oculus', { autoCapture: true, domReplay: true, mood: true });
+
+onConsent(choices => {                 // your cookie banner
+  oculus.consent({ mood: choices.mood });
+  if (choices.analytics) oculus.start(location.pathname === '/' ? 'home' : 'page');
+});
+
+attachHelp({ oculus, holdout: 0.2 }); // offers help when someone is stuck; 20% held out to measure whether it helps
+```
+
+Your endpoint receives JSON batches at `POST /analytics/oculus/events` and answers `GET /analytics/oculus/version`. The [SQLite receiver](examples/receiver-sqlite/receiver.mjs) is about 150 lines. Without mood and DOM replay, the lite core (`@zll/oculus/lite`, `oculus-lite.min.js`) is about 25 KB gzipped instead of 34 KB.
+
+The build also produces an ES module (`dist/oculus.mjs`) React bindings (`@zll/oculus/react`: `OculusProvider`, `useOculus`, `useMood`) and Angular bindings (`@zll/oculus/angular`: `provideOculus`, `provideOculusRouter`, `injectOculus`, `injectMood`), plus a development-only [debug addon](docs/debug.md) (`@zll/oculus/debug` or `oculus-debug.js`). See [build and packaging](docs/build.md), [React](docs/react.md) and [Angular](docs/angular.md).
 
 ## Architecture
 
@@ -68,7 +102,7 @@ demo/               Local demo (npm run demo): server.mjs, synthetic.mjs and the
 test/               Node tests (*.test.mjs) and the Playwright browser smoke test
 ```
 
-The SDK validates what it emits, and the receivers in `server/` and `demo/server.mjs` validate batches with the same `validBatch` from `oculus/contracts`. The demo server wraps the same event API that the reference backend uses, and adds demo-only routes and pages.
+The SDK validates what it emits, and the receivers in `server/` and `demo/server.mjs` validate batches with the same `validBatch` from `@zll/oculus/contracts`. The demo server wraps the same event API that the reference backend uses, and adds demo-only routes and pages.
 
 Report calculations (`friction`, `healthReport`, `moodSummary`, funnels, retention) live in `analytics/`: plain, DOM-free ES modules that the backend imports and the dashboards load in the browser.
 

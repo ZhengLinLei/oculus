@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { setMaxListeners } from 'node:events';
 import test from 'node:test';
-import { Oculus } from 'oculus';
-import { MAX_DOM_PARTS, validBatch, validDomMutation, validDomNode, validEvent } from 'oculus/contracts';
+import { Oculus } from '@zll/oculus';
+import { MAX_DOM_PARTS, validBatch, validDomMutation, validDomNode, validEvent } from '@zll/oculus/contracts';
 import { applyDomMutation, buildDomSnapshot, domPlayer, prepareDomReplay, replayPolicy } from '../demo/public/page-replay.js';
 import { Document, Element, Text, h, installDom } from './fixtures/fake-dom.mjs';
 

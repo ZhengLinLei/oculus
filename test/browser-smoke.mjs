@@ -15,7 +15,9 @@ assert.ok(selected.length, 'Unknown browser scenario: ' + requested);
 for (const [name, engine, viewport] of selected) {
   const browser = await engine.launch();
   try {
-    const page = await browser.newPage(viewport);
+    // A context, not browser.newPage(): the test opens a second tab in the same profile.
+    const context = await browser.newContext(viewport);
+    const page = await context.newPage();
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(url);
@@ -71,7 +73,8 @@ for (const [name, engine, viewport] of selected) {
     assert.ok(recorded.some(event => event.kind === 'replay_layout' && event.layout.blocks.length > 0));
     assert.ok(recorded.some(event => event.kind === 'replay_scroll'));
     await page.goto(url + '/dashboard?session=' + firstSession);
-    await page.waitForFunction(() => document.getElementById('replay-mode').value === 'page' &&
+    // The demo records masked DOM replay, so the player opens in that mode; page reconstruction is the fallback.
+    await page.waitForFunction(() => ['dom', 'page'].includes(document.getElementById('replay-mode').value) &&
       !document.getElementById('replay-second').disabled);
     await page.getByLabel('Go to second').fill('0.2');
     await page.getByLabel('Go to second').press('Enter');

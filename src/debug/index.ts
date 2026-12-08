@@ -1,4 +1,4 @@
-// Oculus debug addon. Shipped as `oculus/debug` (dist/debug.mjs) and as a classic script
+// Oculus debug addon. Shipped as `@zll/oculus/debug` (dist/debug.mjs) and as a classic script
 // (dist/oculus-debug.js, load it after oculus.js). A developer tool: a panel with the tracker's live state,
 // an annotation checker and the outgoing payloads, plus the debug view overlay. All of it renders in one
 // shadow root with its own styles, is excluded from capture and mood reading, and sends nothing.
@@ -180,6 +180,8 @@ export function attachDebug(options: DebugOptions = {}): DebugHandle {
       ['Session', info.sessionId ?? '—'],
       ['Endpoint', info.endpoint],
       ['Pending', String(info.pendingEvents)],
+      ['Receiver', Array.isArray(info.receiver) ? info.receiver.length + ' kinds' : info.receiver ?? 'unknown'],
+      ...(info.unsupportedEvents ? [['Left out', String(info.unsupportedEvents)] as [string, string]] : []),
       ['Sent', `${payloads.batches} batches · ${payloads.events} events`],
       ['Features', Object.entries(info.features).filter(([, on]) => on).map(([name]) => name).join(' ') || '—']
     ] : [['Tracker', 'No Oculus instance yet']];

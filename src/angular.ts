@@ -1,4 +1,4 @@
-// Angular bindings, shipped as `oculus/angular` (dist/angular.mjs) with @angular/core and @angular/router
+// Angular bindings, shipped as `@zll/oculus/angular` (dist/angular.mjs) with @angular/core and @angular/router
 // as peer dependencies. They use only functional APIs (providers, inject, signals), so they need no
 // decorators and no Angular compiler step. The bundle imports the core from ./oculus.mjs.
 import { DestroyRef, ENVIRONMENT_INITIALIZER, ElementRef, InjectionToken, afterNextRender, effect, inject, isSignal, makeEnvironmentProviders, signal } from '@angular/core';

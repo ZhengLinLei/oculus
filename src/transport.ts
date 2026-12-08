@@ -1,5 +1,5 @@
-import { MAX_BATCH, VERSION, isUuid, validEvent } from '../contracts/index.js';
-import type { BusinessRegistry, EventBatch, OculusEvent } from '../contracts/index.js';
+import { MAX_BATCH, VERSION, eventFor, isUuid, validEvent } from '../contracts/index.js';
+import type { BusinessRegistry, EventBatch, OculusEvent, ReceiverKinds } from '../contracts/index.js';
 import { readStorage, writeStorage } from './identity.js';
 
 const MAX_QUEUED_BATCHES = 25;
@@ -8,7 +8,8 @@ const BUFFER_WRITE_DELAY_MS = 1000;
 const RETRY_BASE_MS = 5000;
 const RETRY_MAX_MS = 60_000;
 
-export type QueueMetrics = { dropped: number; pending: number; retryInMs: number };
+/** `unsupported`: events the receiver does not accept (see `negotiate`), left out instead of sent. */
+export type QueueMetrics = { dropped: number; pending: number; retryInMs: number; unsupported: number };
 
 export interface TransportOptions {
   credentials?: RequestCredentials;
@@ -17,6 +18,12 @@ export interface TransportOptions {
   queueMetrics?: boolean;
   inspectBatch?: (body: string) => void;
   diagnostics?: (metrics: QueueMetrics) => void;
+  /**
+   * Default true: ask the receiver (`GET {endpoint}/version`) which event kinds it accepts before the first send.
+   * A receiver that lists `kinds` gets only those; one that does not gets the original version 1 contract, with
+   * later kinds and fields left out. false sends everything, for receivers known to accept the current contract.
+   */
+  negotiate?: boolean;
 }
 
 type Delivery = 'sent' | 'rejected' | 'failed';
@@ -42,6 +49,9 @@ export class EventQueue {
   private dropped = 0;
   private reportedDrops = 0;
   private nextRetry = 0;
+  private negotiating?: Promise<boolean>;
+  private receiver?: ReceiverKinds;
+  private unsupported = 0;
   /** Extra observers of outgoing bodies, such as the debug addon. */
   readonly batchListeners = new Set<(body: string) => void>();
   private bufferTimer?: number;
@@ -117,8 +127,8 @@ export class EventQueue {
     this.reportedDrops = 0;
   }
 
-  async capabilities(): Promise<{ versions: number[]; maxBatch: number }> {
-    const response = await fetch(new URL('version', this.base), { headers: this.authorization(), credentials: this.credentials });
+  async capabilities(signal?: AbortSignal): Promise<{ versions: number[]; maxBatch: number; kinds?: string[] }> {
+    const response = await fetch(new URL('version', this.base), { headers: this.authorization(), credentials: this.credentials, signal });
     if (!response.ok) throw new Error('Capabilities request failed: ' + response.status);
     const result = await response.json();
     if (!Array.isArray(result?.versions) || !result.versions.includes(VERSION) ||
@@ -126,7 +136,57 @@ export class EventQueue {
       throw new Error('Endpoint does not advertise a compatible contract');
     }
     this.maxBatch = Math.min(MAX_BATCH, result.maxBatch);
+    const kinds = Array.isArray(result.kinds) && result.kinds.every((kind: unknown) => typeof kind === 'string') ? result.kinds : undefined;
+    this.remember(kinds ? { kinds: new Set(kinds) } : 'legacy', this.maxBatch);
     return result;
+  }
+
+  /** What the receiver accepts: 'all' (negotiation off), its kinds, 'legacy', or undefined while unknown. */
+  get receiverKinds(): ReceiverKinds | undefined {
+    return this.options.negotiate === false ? 'all' : this.receiver;
+  }
+
+  get unsupportedEvents(): number {
+    return this.unsupported;
+  }
+
+  /** Keeps the receiver's answer for this tab, so later pages do not ask again. */
+  private remember(receiver: ReceiverKinds, maxBatch: number): void {
+    this.receiver = receiver;
+    const kinds = typeof receiver === 'object' ? [...receiver.kinds] : receiver;
+    writeStorage(this.receiverKey, JSON.stringify({ kinds, maxBatch }), false);
+  }
+
+  private recall(): void {
+    try {
+      const saved = JSON.parse(readStorage(this.receiverKey, false) ?? 'null');
+      if (!saved || !Number.isSafeInteger(saved.maxBatch) || saved.maxBatch < 1) return;
+      if (saved.kinds === 'legacy') this.receiver = 'legacy';
+      else if (Array.isArray(saved.kinds) && saved.kinds.every((kind: unknown) => typeof kind === 'string')) this.receiver = { kinds: new Set(saved.kinds) };
+      else return;
+      this.maxBatch = Math.min(MAX_BATCH, saved.maxBatch);
+    } catch {
+      // Ask again.
+    }
+  }
+
+  private get receiverKey(): string {
+    return 'oculus.receiver.v1:' + this.base.href;
+  }
+
+  /** Learns what the receiver accepts. False when it could not be reached (retry later). */
+  private async negotiate(signal: AbortSignal): Promise<boolean> {
+    try {
+      await this.capabilities(signal);
+    } catch (error) {
+      if (signal.aborted) return false;
+      // Reached, but no usable answer (an older or stricter receiver): assume the original contract.
+      const answered = error instanceof SyntaxError ||
+        (error instanceof Error && /^(Capabilities request failed: 4|Endpoint does not)/.test(error.message));
+      if (!answered) return false;
+      this.remember('legacy', this.maxBatch);
+    }
+    return true;
   }
 
   private leaving = false;
@@ -149,6 +209,36 @@ export class EventQueue {
     if (!batch) return true;
     const signal = this.signal;
     if (!signal || signal.aborted) return false;
+    if (!this.receiverKinds) this.recall();
+    if (!this.receiverKinds) {
+      if (!this.negotiating) {
+        this.negotiating = this.negotiate(signal).finally(() => { this.negotiating = undefined; });
+      }
+      if (!await this.negotiating) {
+        if (this.signal !== signal) return false;
+        this.failedAttempts++;
+        this.nextRetry = Date.now() + Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** (this.failedAttempts - 1));
+        this.notify();
+        return false;
+      }
+      // Stopped or restarted while asking.
+      if (this.signal !== signal) return false;
+      return this.flush();
+    }
+    // Leave out what this receiver cannot take, instead of having every request refused.
+    const receiver = this.receiverKinds;
+    if (receiver !== 'all') {
+      const adapted = batch.events.map(event => eventFor(receiver, event)).filter((event): event is OculusEvent => event !== null);
+      if (adapted.length !== batch.events.length) {
+        this.unsupported += batch.events.length - adapted.length;
+        batch.events = adapted;
+        this.notify();
+      }
+      if (!batch.events.length) {
+        this.batches.shift();
+        return this.flush();
+      }
+    }
     const sent = batch.events.slice(0, Math.min(this.maxBatch, this.rejectionLimit));
     const encoder = new TextEncoder();
     let body = JSON.stringify({ ...batch, events: sent });
@@ -229,7 +319,7 @@ export class EventQueue {
     try {
       this.options.diagnostics?.({
         dropped: this.dropped, pending: this.batches.reduce((sum, batch) => sum + batch.events.length, 0),
-        retryInMs: Math.max(0, this.nextRetry - Date.now())
+        retryInMs: Math.max(0, this.nextRetry - Date.now()), unsupported: this.unsupported
       });
     } catch {
       // A diagnostic callback must not change capture.

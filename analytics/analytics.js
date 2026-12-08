@@ -1,3 +1,4 @@
+/** @type {Array<[string, (event: any) => boolean]>} */
 const stages = [
   ['Section visible', event => event.kind === 'section_visible'],
   ['Interaction', event => event.kind === 'click' || event.kind === 'open'],

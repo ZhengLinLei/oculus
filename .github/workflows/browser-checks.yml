@@ -44,6 +44,7 @@ jobs:
       - name: Run browser scenario
         env:
           OCULUS_BROWSER_SCENARIO: ${{ matrix.scenario }}
+          BROWSER_ENGINE: ${{ matrix.engine }}
         run: |
           node demo/server.mjs >"${RUNNER_TEMP}/oculus-demo.log" 2>&1 &
           demo_pid=$!
@@ -56,3 +57,7 @@ jobs:
           done
           curl --silent --show-error --fail http://127.0.0.1:4173/ > /dev/null
           node test/browser-smoke.mjs
+          # Mood scenarios and the main-thread benchmark, once per engine on desktop.
+          if [[ "$OCULUS_BROWSER_SCENARIO" == *-desktop ]]; then
+            OCULUS_BROWSER="$BROWSER_ENGINE" node test/browser-mood.mjs
+          fi

@@ -1,4 +1,4 @@
-// Ready-to-use help component. Shipped as `oculus/help` (dist/help.mjs) and as a classic script
+// Ready-to-use help component. Shipped as `@zll/oculus/help` (dist/help.mjs) and as a classic script
 // (dist/oculus-help.js, load it after oculus.js). It watches the visitor's mood on the device and, when someone
 // looks frustrated or confused (or presses a disabled control, or rage-clicks), offers a short contextual tip
 // next to the control they were working on. It renders in its own shadow root and reports only what the
