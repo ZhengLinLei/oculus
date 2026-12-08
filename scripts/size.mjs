@@ -6,7 +6,7 @@ import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const budgets = { 'oculus.min.js': 36_000, 'oculus-lite.min.js': 26_500, 'oculus-debug.js': 10_000, 'oculus-help.js': 3_600 };
+const budgets = { 'oculus.min.js': 37_500, 'oculus-lite.min.js': 26_500, 'oculus-debug.js': 10_000, 'oculus-help.js': 3_600 };
 const kb = bytes => (bytes / 1024).toFixed(1) + ' KB';
 
 let failed = false;

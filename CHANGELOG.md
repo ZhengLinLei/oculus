@@ -4,13 +4,13 @@ All notable changes to the SDK, its wire contract and the example backends. The 
 
 ## Versioning
 
-The package follows [Semantic Versioning](https://semver.org/). Before 1.0.0, a minor version may break the API; patch versions do not.
+The package follows [Semantic Versioning](https://semver.org/). From 1.0.0 the public API is everything exported from `@zhenglinlei/oculus` and its subpaths, the options documented in the [SDK reference](docs/sdk-reference.md), and the wire contract. Breaking any of them needs a major version; new options, exports, event kinds and optional fields are minor; fixes are patches. Mood scores and weights are not part of the API: a new default model can change which states are recognized in a minor version, and every `mood` event reports the `model` that produced it.
 
 The wire contract has its own version (`VERSION` in `contracts/index.ts`, currently 1). New event kinds and optional fields are additive and keep version 1. Receivers advertise the kinds they accept on `GET /version`, and the SDK leaves out the rest (see `negotiate` in the [SDK reference](docs/sdk-reference.md)). A change that an existing receiver could not accept, even after negotiation, needs a new contract version and a major package version.
 
-`npm run release:check` checks that this file has a section for the version in `package.json`. The publish workflow runs it before publishing.
+`npm run release:check` checks that this file has a section for the version in `package.json`. The release workflow runs it before publishing; see [releasing](docs/verification.md#releasing).
 
-## [0.1.0] - Unreleased
+## [1.0.0] - 2026-12-08
 
 First public version.
 
@@ -24,8 +24,9 @@ First public version.
 - Mood recognition on the device: frustrated, confused, lost and away, with fast signals (shake, orbit, rage, disabled, error). Signals from the rest of the SDK and keyboard input (Tab reversals, repeated activation, Escape) feed it. Each `mood` event reports its input (pointer, touch or keyboard).
 - Personal mood baselines: pointer pace and resting level per mood, learned slowly and stored locally; cleared by `reset()`.
 - Receiver negotiation: the SDK asks `GET /version` which kinds a receiver accepts and adapts batches for receivers that only know the original contract.
-- Lite core (`@zll/oculus/lite`, `oculus-lite.min.js`): the same API without mood recognition and DOM replay, about 25 KB gzipped instead of 34 KB.
-- Add-ons: debug panel and click-prediction view (`@zll/oculus/debug`), and a help component (`@zll/oculus/help`) that offers help on frustration and reports whether it helped (`help_outcome`, with an optional held-out control group).
+- Mood weights as data: the page sets them (`mood.weights`), the receiver can serve a model on `GET /version` that wins over them, and every `mood` event reports which `model` produced it. The reference backend publishes a model per project (`PUT /mood-model`), and the demo dashboard suggests one from replay labels (`suggestMoodModel`).
+- Lite core (`@zhenglinlei/oculus/lite`, `oculus-lite.min.js`): the same API without mood recognition and DOM replay, about 25 KB gzipped instead of 34 KB.
+- Add-ons: debug panel and click-prediction view (`@zhenglinlei/oculus/debug`), and a help component (`@zhenglinlei/oculus/help`) that offers help on frustration and reports whether it helped (`help_outcome`, with an optional held-out control group).
 - React and Angular bindings.
 
 ### Contract and backends

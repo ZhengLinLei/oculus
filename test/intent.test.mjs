@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { clickProbabilities, kinematics, predictPoint, predictionTracker } from '@zll/oculus';
+import { clickProbabilities, kinematics, predictPoint, predictionTracker } from '@zhenglinlei/oculus';
 
 // A pointer moving right at `speed` px/s, sampled every 16 ms, optionally braking.
 function trace({ from = [100, 300], speed = 800, ms = 240, braking = 0 }) {
@@ -66,7 +66,7 @@ test('the tracker scores a click against the prediction made 300 ms earlier', ()
 });
 
 test('a visitor who goes elsewhere lowers their fitted probability, and going to the predicted control raises it', async () => {
-  const { adjustProbability, calibrationAccuracy, newCalibration, updateCalibration } = await import('@zll/oculus');
+  const { adjustProbability, calibrationAccuracy, newCalibration, updateCalibration } = await import('@zhenglinlei/oculus');
   let state = newCalibration();
   // No record yet: the model is trusted as is.
   assert.ok(Math.abs(adjustProbability(0.8, state) - 0.8) < 1e-9);
@@ -96,7 +96,7 @@ test('a stored calibration is validated before use', async () => {
 });
 
 test('the fitted probability scales with the visitor\'s accuracy relative to the model', async () => {
-  const { adjustProbability } = await import('@zll/oculus');
+  const { adjustProbability } = await import('@zhenglinlei/oculus');
   // mean 0.98 over 2 predictions, 1 hit: accuracy (1 + 3 × 0.98) / 5 = 0.788, ratio ≈ 0.80.
   const state = { n: 2, hits: 1, expected: 1.96 };
   assert.ok(Math.abs(adjustProbability(0.8, state) - 0.8 * 0.788 / 0.98) < 1e-9);

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 import test from 'node:test';
-import { eventKinds } from '@zll/oculus/contracts';
+import { eventKinds } from '@zhenglinlei/oculus/contracts';
 import { demoHandler } from '../demo/server.mjs';
 
 function open() {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { MoodEngine, MOOD_ALERT } from '@zll/oculus';
+import { MoodEngine, MOOD_ALERT } from '@zhenglinlei/oculus';
 
 const rect = (x, y, width = 120, height = 40) => ({ x, y, width, height });
 const control = (label, extra = {}) => ({ label, tag: 'button', disabled: false, invalid: false, rect: rect(400, 300), ...extra });
@@ -160,7 +160,7 @@ test('an external classifier can replace the built-in class strengths', () => {
 test('the synthetic data includes valid mood events that the dashboard summary aggregates', async () => {
   const { syntheticBatches } = await import('../demo/synthetic.mjs');
   const { moodSummary } = await import('../analytics/mood-analytics.js');
-  const { validBatch, exampleRegistry } = await import('@zll/oculus/contracts');
+  const { validBatch, exampleRegistry } = await import('@zhenglinlei/oculus/contracts');
   const batches = syntheticBatches(Date.UTC(2026, 11, 7));
   assert.ok(batches.every(batch => validBatch(batch, exampleRegistry)));
   const events = batches.flatMap(({ visitorId, sessionId, events }) => events.map(event => ({ ...event, visitorId, sessionId })));

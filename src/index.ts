@@ -5,7 +5,8 @@ import { DomReplayCapture } from './capture/dom-replay.js';
 import { FormCapture } from './capture/forms.js';
 import { HealthCapture } from './capture/health.js';
 import { InsightCapture } from './capture/insight.js';
-import type { MoodSignal } from './mood.js';
+import type { MoodModel, MoodSignal } from './mood.js';
+import type { MoodReader } from './mood-reader.js';
 
 const MOOD_SIGNALS = ['dead_click', 'error_click', 'rage_tap', 'tap_miss', 'zoom'] as const;
 import { adjustProbability, calibrationAccuracy } from './intent.js';
@@ -35,7 +36,7 @@ function checkTarget(target: Target | undefined): void {
   if (target && (!targetKinds.includes(target.kind) || !isLabel(target.id))) throw new TypeError('Invalid target');
 }
 
-/** Live state for developer tools such as `@zll/oculus/debug`. Contains no event payloads. */
+/** Live state for developer tools such as `@zhenglinlei/oculus/debug`. Contains no event payloads. */
 export interface OculusInspection {
   started: boolean;
   page: string;
@@ -51,6 +52,8 @@ export interface OculusInspection {
    * kinds it advertised, or `unknown` before it was asked. `unsupportedEvents` counts events left out because of it.
    */
   receiver: 'all' | 'legacy' | 'unknown' | string[];
+  /** The mood model the receiver serves: its label, `none` if it serves none, or `unknown` before it was asked. */
+  receiverMoodModel: string;
   unsupportedEvents: number;
   features: { mood: boolean; autoCapture: boolean; domReplay: boolean; replay: boolean; focus: boolean; lifecycle: boolean };
 }
@@ -136,6 +139,8 @@ export class Oculus {
     this.insight = new InsightCapture(context, 'oculus.intent.v1' + suffix);
     if (settings.mood) {
       this.mood = new MoodCapture(context, settings.mood === true ? {} : settings.mood);
+      // The receiver's model (GET /version `mood`) wins over the weights configured here.
+      this.queue.onMoodModel(model => this.mood?.useModel(model));
       this.signalListeners.add(signal => this.mood?.signal(signal));
     }
   }
@@ -199,6 +204,8 @@ export class Oculus {
     }
     this.beginPage();
     if (this.moodConsent) this.mood?.start();
+    // Ask the receiver now rather than at the first batch, so its mood model applies from the start.
+    if (this.mood) this.queue.prepare();
     this.tick = window.setInterval(() => {
       // Report visible time in chunks so a crashed tab still contributes most of it.
       if (!document.hidden) {
@@ -249,7 +256,7 @@ export class Oculus {
     this.emit({ kind }, target);
   }
 
-  /** Records what happened to an offer of help, e.g. from `@zll/oculus/help`. `trigger` is the mood or fast signal behind it. */
+  /** Records what happened to an offer of help, e.g. from `@zhenglinlei/oculus/help`. `trigger` is the mood or fast signal behind it. */
   trackHelp(state: 'shown' | 'accepted' | 'dismissed' | 'held_out', trigger: ReportedMood | FastKindName, target?: Target): void {
     checkTarget(target);
     if (!['shown', 'accepted', 'dismissed', 'held_out'].includes(state) ||
@@ -353,6 +360,24 @@ export class Oculus {
   }
 
   /**
+   * The mood model the receiver serves (`GET /version` `mood`): null when it serves none or has not been asked yet.
+   * Its weights win over the ones configured in `options.mood.weights`.
+   */
+  moodModel(): MoodModel | null {
+    return this.queue.moodModel ?? null;
+  }
+
+  /**
+   * Keeps a standalone mood reader (React `useMood`, Angular `injectMood`, the help component, your own) on the
+   * receiver's model, now and whenever it changes, so every reader on the page weighs evidence the same way.
+   * Returns a function that stops following it.
+   */
+  connectMoodReader(reader: Pick<MoodReader, 'useModel'>): () => void {
+    if (this.queue.moodModel !== undefined) reader.useModel(this.queue.moodModel);
+    return this.queue.onMoodModel(model => reader.useModel(model));
+  }
+
+  /**
    * How reliable click prediction (`clickIntent`) has been for this visitor: `accuracy` is the share of predictions
    * that came true (smoothed), `mean` the probability the model gave them, and `n` the (decayed) number of resolved
    * predictions. `adjust(p)` turns a model probability into one fitted to this visitor. Stored per visitor in
@@ -381,6 +406,7 @@ export class Oculus {
       started: !!this.listeners, page: this.page, visitorId: session?.visitorId ?? null, sessionId: session?.sessionId ?? null,
       endpoint: this.base.href, pendingEvents: this.queue.pendingEvents, moodConsent: this.moodConsent,
       receiver: receiverOf(this.queue.receiverKinds), unsupportedEvents: this.queue.unsupportedEvents,
+      receiverMoodModel: this.queue.moodModel === undefined ? 'unknown' : this.queue.moodModel?.model ?? 'none',
       privacySignal: settings.honorGlobalPrivacyControl !== false &&
         (globalThis.navigator as { globalPrivacyControl?: boolean } | undefined)?.globalPrivacyControl === true,
       features: {
@@ -506,8 +532,8 @@ export type { DomReplayOptions } from './capture/dom-replay.js';
 export { bindReactRouter, bindVueRouter, componentAttributes } from './adapters.js';
 export { bindFrameSession, requestFrameSession } from './frames.js';
 export type { FrameSession } from './frames.js';
-export { MoodEngine, MOOD_ALERT, MOOD_REACTION_START, defaultMoodClassifier } from './mood.js';
-export type { FastKind, MoodClassifier, MoodInput, MoodSignal, MoodEngineOptions, MoodName, MoodObservation, MoodReading, MoodTarget } from './mood.js';
+export { DEFAULT_MOOD_WEIGHTS, MoodEngine, MOOD_ALERT, MOOD_REACTION_START, defaultMoodClassifier, moodClassifier, resolveMoodWeights } from './mood.js';
+export type { FastKind, MoodClassifier, MoodInput, MoodModel, MoodWeights, ResolvedMoodWeights, MoodSignal, MoodEngineOptions, MoodName, MoodObservation, MoodReading, MoodTarget } from './mood.js';
 export { createMoodReader } from './mood-reader.js';
 export { adjustProbability, calibrationAccuracy, clickProbabilities, kinematics, newCalibration, predictPoint, predictionTracker, updateCalibration } from './intent.js';
 export type { Candidate, ClickPrediction, Factors, IntentCalibration, Motion, RankedTarget, Rect, Sample } from './intent.js';

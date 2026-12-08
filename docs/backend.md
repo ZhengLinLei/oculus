@@ -36,8 +36,10 @@ The service defaults to loopback port 4174. Its project endpoint is `/api/projec
 | --- | --- |
 | Ingest | `POST /events`, `GET /version` |
 | History | `GET /sessions?visitorId=…`, `GET /report-events` (raw events) |
-| Report | `GET /mood`, `GET /metrics`, `GET /rollups?days=30`, `GET /operations`, `GET /health`, `GET /support`, `PUT /support?id=…&status=…`, `GET /notes?query=…`, `POST /notes`, `GET /reference`, `GET /section-map` |
-| Admin | `GET /visitor?visitorId=…`, `DELETE /visitor?visitorId=…`, `GET /audit`, `POST /purge`, `PUT /retention?visitorId=…&days=…`, `PUT /reference` |
+| Report | `GET /mood`, `GET /mood-model`, `GET /metrics`, `GET /rollups?days=30`, `GET /operations`, `GET /health`, `GET /support`, `PUT /support?id=…&status=…`, `GET /notes?query=…`, `POST /notes`, `GET /reference`, `GET /section-map` |
+| Admin | `GET /visitor?visitorId=…`, `DELETE /visitor?visitorId=…`, `GET /audit`, `POST /purge`, `PUT /retention?visitorId=…&days=…`, `PUT /reference`, `PUT /mood-model` (body `{ model, weights }`), `DELETE /mood-model` |
+
+`GET /version` includes the project's mood model when an admin has published one. The SDK then computes mood with those weights, which win over the page's. See [weights](mood-recognition.md#weights-page-and-server).
 
 Send the role token as `Authorization: Bearer …`. All storage is isolated by workspace, site and environment. The support queue includes consented replay attachments and supports open, in-review and resolved states. Report notes use a SHA-256 query key and a short text note. They persist separately from visitor events and should describe aggregate results. Supply a project-specific registry under `registry` when you extend the business event vocabulary.
 

@@ -61,6 +61,27 @@ export type FastKind = typeof fastKinds[number];
 /** How the visitor was interacting when a mood started: mood signals differ, so coverage differs too. */
 export const moodInputs = ['pointer', 'touch', 'keyboard'] as const;
 export type MoodInput = typeof moodInputs[number];
+
+/**
+ * The evidence terms of the built-in mood classifier, per mood. Each weight multiplies one feature term; `scale`
+ * multiplies the mood's whole evidence sum (1 by default). Weights can come from the integrator's front-end
+ * options or from the receiver (`GET /version` `mood`), which wins, so the server can retune them.
+ */
+export const moodWeightTerms = {
+  frustrated: ['scale', 'disabledPresses', 'pressesSameSpot', 'pressesOnNothing', 'nearMisses', 'deletes', 'invalidRetypes',
+    'shake', 'deadClicks', 'tapMisses', 'keyRepeats'],
+  confused: ['scale', 'circling', 'hoverMs', 'turnBacks', 'zooms', 'escapes', 'focusReversals'],
+  lost: ['scale', 'revisits', 'scrollReversals', 'sectionsOpened', 'focusRevisits']
+} as const;
+/** Largest weight or scale accepted, so a mistyped model cannot make every reading saturate. */
+export const MAX_MOOD_WEIGHT = 10;
+/** Partial weights per mood; terms left out keep their lower-priority value. */
+export type MoodWeights = { [M in keyof typeof moodWeightTerms]?: { [T in typeof moodWeightTerms[M][number]]?: number } };
+/** A named set of weights, as a receiver serves it in `GET /version` (`mood`). `model` is reported on mood events. */
+export interface MoodModel {
+  model: string;
+  weights: MoodWeights;
+}
 /** What happened to a help offer: taken, closed, left open, or held back as a control group. */
 export const helpOffers = ['accepted', 'dismissed', 'ignored', 'held_out'] as const;
 export type HelpOffer = typeof helpOffers[number];
@@ -110,7 +131,8 @@ type Signal =
     }
   | { kind: 'dom_mutations'; snapshot: string; mutations: DomMutation[] }
   | { kind: 'gesture'; gesture: Gesture; durationMs: number }
-  | { kind: 'mood'; mood: ReportedMood; score: number; trigger?: FastKind; input?: MoodInput }
+  /** `model`: the weights that produced it: `default`, the front-end's label, or the receiver's model. */
+  | { kind: 'mood'; mood: ReportedMood; score: number; trigger?: FastKind; input?: MoodInput; model?: string }
   | { kind: 'mood_end'; mood: ReportedMood; durationMs: number }
   | { kind: 'form_start' | 'form_submit' }
   /** `field`: the last field the visitor edited before leaving. */
@@ -185,7 +207,7 @@ export interface ApiError {
 
 export { exampleRegistry } from './presets.js';
 export {
-  isLabel, isSamplingRate, isUuid, safeDomAttribute, safeDomStyle, safeDomTag, safeDomValue, validBatch, validDomMutation, validDomNode, validEvent
+  isLabel, isSamplingRate, isUuid, safeDomAttribute, safeDomStyle, safeDomTag, safeDomValue, validBatch, validDomMutation, validDomNode, validEvent, validMoodModel, validMoodWeights
 } from './validation.js';
 export { baselineKinds, eventFor, eventKinds, legacyEvent } from './compat.js';
 export type { EventKind, ReceiverKinds } from './compat.js';

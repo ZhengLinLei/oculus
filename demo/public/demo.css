@@ -313,7 +313,7 @@ input[type=checkbox]:disabled { cursor: not-allowed; opacity: .6; }
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; display: grid; grid-template-columns: minmax(260px, 1fr) 2.4fr;
   max-height: 92svh; overflow: auto; background: var(--paper); border-top: 4px solid var(--ink); animation: sheet-in .6s var(--ease-io) both;
 }
-.consent[hidden] { display: none; }
+.consent[hidden], .btn[hidden] { display: none; }
 @keyframes sheet-in { from { transform: translateY(100%); } to { transform: none; } }
 .consent-head { padding: var(--pad); border-right: var(--rule); }
 .consent-head h2 { font-size: clamp(44px, 5vw, 80px); margin-bottom: 12px; }

@@ -3,8 +3,8 @@ import { readdir, readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { runInNewContext } from 'node:vm';
 import test from 'node:test';
-import { Oculus, createMoodReader } from '@zll/oculus';
-import { VERSION } from '@zll/oculus/contracts';
+import { Oculus, createMoodReader } from '@zhenglinlei/oculus';
+import { VERSION } from '@zhenglinlei/oculus/contracts';
 
 const dist = new URL('../dist/', import.meta.url);
 
@@ -27,14 +27,14 @@ test('the classic debug addon reads window.OculusSDK and defines window.OculusDe
 test('the debug ES module shares the core module', async () => {
   const source = await readFile(new URL('debug.mjs', dist), 'utf8');
   assert.deepEqual([...new Set([...source.matchAll(/from\s*["']([^"']+)["']/g)].map(match => match[1]))], ['./oculus.mjs']);
-  const debug = await import('@zll/oculus/debug');
+  const debug = await import('@zhenglinlei/oculus/debug');
   assert.equal(typeof debug.attachDebug, 'function');
 });
 
 test('the help component ships as an ES module sharing the core and as a classic script', async () => {
   const source = await readFile(new URL('help.mjs', dist), 'utf8');
   assert.deepEqual([...new Set([...source.matchAll(/from\s*["']([^"']+)["']/g)].map(match => match[1]))], ['./oculus.mjs']);
-  assert.equal(typeof (await import('@zll/oculus/help')).attachHelp, 'function');
+  assert.equal(typeof (await import('@zhenglinlei/oculus/help')).attachHelp, 'function');
   const context = {};
   runInNewContext(await readFile(new URL('oculus.js', dist), 'utf8'), context);
   runInNewContext(await readFile(new URL('oculus-help.js', dist), 'utf8'), context);
@@ -58,5 +58,5 @@ test('import resolves to the ES module with the same exports as the classic scri
   const esm = await import(new URL('oculus.mjs', dist).href);
   assert.equal(esm.Oculus, Oculus);
   assert.equal(esm.createMoodReader, createMoodReader);
-  assert.deepEqual(Object.keys(esm).sort(), Object.keys(createRequire(import.meta.url)('@zll/oculus')).sort());
+  assert.deepEqual(Object.keys(esm).sort(), Object.keys(createRequire(import.meta.url)('@zhenglinlei/oculus')).sort());
 });

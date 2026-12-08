@@ -7,7 +7,7 @@
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
-import { MAX_BATCH, VERSION, eventKinds, validBatch } from '@zll/oculus/contracts';
+import { MAX_BATCH, VERSION, eventKinds, validBatch } from '@zhenglinlei/oculus/contracts';
 
 const DAY_MS = 86_400_000;
 const PAGE_SIZE = 20;

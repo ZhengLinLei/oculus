@@ -3,7 +3,7 @@ import { webcrypto } from 'node:crypto';
 import { setMaxListeners } from 'node:events';
 import { Readable } from 'node:stream';
 import test from 'node:test';
-import { Oculus } from '@zll/oculus';
+import { Oculus } from '@zhenglinlei/oculus';
 import { demoHandler } from '../demo/server.mjs';
 
 function storage() {

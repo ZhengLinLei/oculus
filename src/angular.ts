@@ -1,4 +1,4 @@
-// Angular bindings, shipped as `@zll/oculus/angular` (dist/angular.mjs) with @angular/core and @angular/router
+// Angular bindings, shipped as `@zhenglinlei/oculus/angular` (dist/angular.mjs) with @angular/core and @angular/router
 // as peer dependencies. They use only functional APIs (providers, inject, signals), so they need no
 // decorators and no Angular compiler step. The bundle imports the core from ./oculus.mjs.
 import { DestroyRef, ENVIRONMENT_INITIALIZER, ElementRef, InjectionToken, afterNextRender, effect, inject, isSignal, makeEnvironmentProviders, signal } from '@angular/core';
@@ -124,6 +124,7 @@ export function injectMood({ scope, ...options }: InjectMoodOptions = {}): Signa
   const reading = signal<MoodReading | null>(null);
   const host = scope === 'host' ? inject(ElementRef) : null;
   const destroyRef = inject(DestroyRef);
+  const oculus = inject(OCULUS, { optional: true });
   afterNextRender(() => {
     const target = host ?? (typeof scope === 'function' ? scope() : scope);
     const element = target instanceof ElementRef ? target.nativeElement : target;
@@ -138,8 +139,13 @@ export function injectMood({ scope, ...options }: InjectMoodOptions = {}): Signa
         reading.set(next);
       }
     });
+    // The receiver's mood model, as the provided tracker knows it.
+    const disconnect = oculus?.connectMoodReader(reader);
     reader.start();
-    destroyRef.onDestroy(() => reader.stop());
+    destroyRef.onDestroy(() => {
+      disconnect?.();
+      reader.stop();
+    });
   });
   return reading.asReadonly();
 }

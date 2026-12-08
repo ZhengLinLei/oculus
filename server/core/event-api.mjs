@@ -1,4 +1,4 @@
-import { MAX_BATCH, VERSION, eventKinds, exampleRegistry, isUuid, validBatch } from '@zll/oculus/contracts';
+import { MAX_BATCH, VERSION, eventKinds, exampleRegistry, isUuid, validBatch, validMoodModel } from '@zhenglinlei/oculus/contracts';
 import { healthReport } from '../../analytics/reports.js';
 import { serialQueue } from './files.mjs';
 import { json, readBody, rejectOversized } from './http.mjs';
@@ -11,12 +11,16 @@ const SESSION_PAGE = 20;
  * In-memory event store with the ingest, history, rollup, retention and visitor-rights routes.
  * With `commit`, every change is persisted before it becomes visible. `clockSkewMs` bounds client clocks:
  * events dated further in the future are stored at the receipt time. Retention bounds past dates.
- * `management` enables rollups, purge and per-visitor export and deletion.
+ * `management` enables rollups, purge and per-visitor export and deletion, and publishing a mood model.
+ * `moodModel` is served on `GET /version` (`mood`): the SDK uses its weights over the front-end's. `saveMoodModel`
+ * persists a published model before it is served.
  */
 export function eventApi({
   registry = exampleRegistry, initialEvents = [], commit, retentionMs = Infinity, retentionFor, hasRetentionOverrides,
-  minimumAudience = 1, clockSkewMs = Infinity, management = true
+  minimumAudience = 1, clockSkewMs = Infinity, management = true, moodModel = null, saveMoodModel
 } = {}) {
+  if (moodModel !== null && !validMoodModel(moodModel)) throw new TypeError('Invalid mood model');
+  let currentMoodModel = moodModel;
   const events = new Map();
   const visitors = new Map();
   const days = new Map();
@@ -105,6 +109,32 @@ export function eventApi({
         rebuild(kept);
       }
       return count;
+    });
+  }
+
+  /** Replaces (PUT, body `{ model, weights }`) or removes (DELETE) the mood model served on `GET /version`. */
+  async function publishMoodModel(request, response) {
+    let next = null;
+    if (request.method === 'PUT') {
+      const body = await readBody(request, MAX_BODY_BYTES);
+      if (body === null) return rejectOversized(request, response, 'Model too large');
+      try {
+        next = JSON.parse(body.toString('utf8'));
+      } catch {
+        return json(response, 400, { error: 'Invalid JSON' });
+      }
+      if (!validMoodModel(next)) return json(response, 400, { error: 'Invalid mood model' });
+    }
+    await setMoodModel(next);
+    return json(response, 200, { mood: currentMoodModel });
+  }
+
+  /** Serves `model` (or none, with null) from now on, after `saveMoodModel` has stored it. */
+  async function setMoodModel(model) {
+    if (model !== null && !validMoodModel(model)) throw new TypeError('Invalid mood model');
+    await transaction(async () => {
+      await saveMoodModel?.(model);
+      currentMoodModel = model;
     });
   }
 
@@ -197,7 +227,17 @@ export function eventApi({
     }
     switch (route) {
       case 'GET /api/version':
-        json(response, 200, { versions: [VERSION], maxBatch: MAX_BATCH, kinds: eventKinds });
+        json(response, 200, { versions: [VERSION], maxBatch: MAX_BATCH, kinds: eventKinds,
+          ...(currentMoodModel ? { mood: currentMoodModel } : {}) });
+        return true;
+      case 'GET /api/mood-model':
+        if (!management) break;
+        json(response, 200, { mood: currentMoodModel });
+        return true;
+      case 'PUT /api/mood-model':
+      case 'DELETE /api/mood-model':
+        if (!management) break;
+        await publishMoodModel(request, response);
         return true;
       case 'GET /api/metrics': {
         const kept = snapshot();
@@ -236,7 +276,10 @@ export function eventApi({
         counters.requests--;
         return false;
     }
+    // A management route while management is off: not one of these routes.
+    counters.requests--;
+    return false;
   }
 
-  return { handle, ingest, snapshot, purge };
+  return { handle, ingest, snapshot, purge, setMoodModel, moodModel: () => currentMoodModel };
 }

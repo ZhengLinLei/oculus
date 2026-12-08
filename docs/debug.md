@@ -1,6 +1,6 @@
 # Debug addon
 
-`@zll/oculus/debug` is a developer tool you add to a page while you integrate Oculus. It is a separate file, so it never ships in your production bundle by accident, and it sends nothing anywhere.
+`@zhenglinlei/oculus/debug` is a developer tool you add to a page while you integrate Oculus. It is a separate file, so it never ships in your production bundle by accident, and it sends nothing anywhere.
 
 It adds:
 
@@ -36,10 +36,10 @@ Without a call, the script attaches itself only when the page was opened with `?
 ## Modules
 
 ```js
-import { Oculus } from '@zll/oculus';
+import { Oculus } from '@zhenglinlei/oculus';
 
 if (import.meta.env.DEV) {
-  const { attachDebug } = await import('@zll/oculus/debug');
+  const { attachDebug } = await import('@zhenglinlei/oculus/debug');
   attachDebug({ oculus });
 }
 ```
@@ -66,7 +66,7 @@ if (import.meta.env.DEV) {
 | `isOpen`, `viewEnabled` | Current state. |
 | `destroy()` | Remove everything and stop listening. |
 
-Also exported: `attachedDebug()` (the current handle) and `debugRequested()` (the `?oculus_debug` check). The prediction functions (`kinematics`, `predictPoint`, `clickProbabilities`, `predictionTracker`) live in the core (`@zll/oculus`), which also uses them for the `clickIntent` option.
+Also exported: `attachedDebug()` (the current handle) and `debugRequested()` (the `?oculus_debug` check). The prediction functions (`kinematics`, `predictPoint`, `clickProbabilities`, `predictionTracker`) live in the core (`@zhenglinlei/oculus`), which also uses them for the `clickIntent` option.
 
 The addon reads the tracker through two core methods you can use directly: `oculus.inspect()` returns its live state, and `oculus.onBatch(listener)` observes each outgoing batch body. See the [SDK reference](sdk-reference.md#methods-and-integration-helpers).
 

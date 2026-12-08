@@ -439,6 +439,55 @@ export function sessionReplay() {
       return line;
     });
     table.replaceChildren(head, ...rows);
+    await renderModel(module, result);
+  }
+
+  /** The model the demo server serves, and the one the labels suggest. */
+  async function renderModel(module, result) {
+    const current = document.getElementById('replay-model-current');
+    const box = document.getElementById('replay-model-suggestion');
+    const publish = document.getElementById('replay-model-publish');
+    const remove = document.getElementById('replay-model-remove');
+    const minimum = document.getElementById('replay-model-min');
+    if (!current || !module.suggestMoodModel) return;
+    let served = null;
+    try {
+      served = (await (await fetch('/api/demo/mood-model')).json()).mood;
+    } catch {
+      current.textContent = 'This server does not publish mood models.';
+      return;
+    }
+    current.textContent = served
+      ? 'Serving ' + served.model + ': ' + JSON.stringify(served.weights)
+      : 'No model served: the SDK uses the weights configured in the page, or the built-in defaults.';
+    remove.disabled = !served;
+    const suggestion = module.suggestMoodModel(result, served, { minLabels: Number(minimum.value) || 5 });
+    const lines = [
+      ...suggestion.changes.map(change => change.mood + ': best threshold ' + change.threshold.toFixed(2) + ' → scale ×' +
+        change.factor + ' = ' + change.scale),
+      ...suggestion.skipped.map(skip => skip.mood + ': unchanged (' + skip.reason + ')')
+    ];
+    const list = document.createElement('ul');
+    list.className = 'replay-label-list';
+    for (const line of lines) {
+      const item = document.createElement('li');
+      item.textContent = line;
+      list.append(item);
+    }
+    box.replaceChildren(list);
+    publish.disabled = !suggestion.changes.length;
+    publish.onclick = async () => {
+      const { changes, skipped, ...model } = suggestion;
+      const response = await fetch('/api/demo/mood-model', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(model) });
+      status.textContent = response.ok ? 'Published ' + model.model + '. New page views use it.' : 'The server refused the model.';
+      renderEvaluation();
+    };
+    remove.onclick = async () => {
+      await fetch('/api/demo/mood-model', { method: 'DELETE' });
+      status.textContent = 'Removed the server model. New page views use the page weights.';
+      renderEvaluation();
+    };
+    minimum.onchange = () => renderEvaluation();
   }
 
   const noteKey = () => 'oculus.replay.notes:' + session + ':' + selected;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { validEvent } from '@zll/oculus/contracts';
+import { validEvent } from '@zhenglinlei/oculus/contracts';
 import { attentionBands, clickProblems, formFieldReport, helpReport, intentReport, presenceReport, scrollAt } from '../analytics/signals.js';
 
 const btn = id => ({ kind: 'btn', id });

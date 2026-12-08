@@ -49,6 +49,7 @@ export function legacyEvent(event: OculusEvent): OculusEvent | null {
       break;
     case 'mood':
       delete copy.input;
+      delete copy.model;
       if (event.trigger !== undefined && !BASELINE_FAST.has(event.trigger)) delete copy.trigger;
       break;
   }

@@ -2,13 +2,14 @@ import { moodNames } from '../../contracts/index.js';
 import type { ReportedMood, Target } from '../../contracts/index.js';
 import { createMoodReader } from '../mood-reader.js';
 import type { MoodReader, MoodReaderOptions } from '../mood-reader.js';
-import type { MoodReading, MoodSignal } from '../mood.js';
+import type { MoodModel, MoodReading, MoodSignal } from '../mood.js';
 import type { CaptureContext } from './context.js';
 
 /** Reports when a recognized behavioural state starts (`mood`) and how long it lasted (`mood_end`). */
 export class MoodCapture {
   private reader?: MoodReader;
   private active?: { mood: ReportedMood; since: number; target?: Target };
+  private model?: MoodModel | null;
 
   constructor(private readonly context: CaptureContext, private readonly options: MoodReaderOptions) {}
 
@@ -22,7 +23,14 @@ export class MoodCapture {
         onReading?.(reading);
       }
     });
+    if (this.model !== undefined) this.reader.useModel(this.model);
     this.reader.start();
+  }
+
+  /** The receiver's model (or null for none). Applied now and kept for the next start. */
+  useModel(model: MoodModel | null): void {
+    this.model = model;
+    this.reader?.useModel(model);
   }
 
   /** A signal derived elsewhere in the SDK (dead click, error click, rage or missed tap, zoom). */
@@ -65,7 +73,7 @@ export class MoodCapture {
     this.active = { mood, since: performance.now(), target };
     this.context.emit({
       kind: 'mood', mood, score: Math.round(reading.score * 100) / 100, trigger: reading.fastKind ?? undefined,
-      input: reading.input ?? undefined
+      input: reading.input ?? undefined, model: reading.model
     }, target);
   }
 

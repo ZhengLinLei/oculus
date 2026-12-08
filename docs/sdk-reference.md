@@ -3,8 +3,8 @@
 ## Constructor
 
 ```ts
-import { Oculus, annotate, bindRoutes, confirmedAction, inspectAnnotations } from '@zll/oculus';
-import { exampleRegistry } from '@zll/oculus/contracts';
+import { Oculus, annotate, bindRoutes, confirmedAction, inspectAnnotations } from '@zhenglinlei/oculus';
+import { exampleRegistry } from '@zhenglinlei/oculus/contracts';
 
 const tracker = new Oculus('/analytics/oculus', {
   namespace: 'store-production',
@@ -36,10 +36,10 @@ tracker.start('storefront');
 | `diagnostics` | Receives total dropped events, pending events and retry delay after queue changes. |
 | `inspectBatch` | Receives the exact outgoing JSON body for development diagnostics. Use with test data. |
 | `offlineBufferMs` | Maximum age for restoring unsent events from same-tab session storage, up to 24 hours. Capture must restart before restore. The queue is bounded and periodic retries back off up to a minute. |
-| `negotiate` | Default `true`. Before the first send the queue asks `GET {endpoint}/version` which event kinds the receiver accepts and remembers the answer for the tab. A receiver that lists `kinds` gets only those. One without the list, or a 4xx, gets the original version 1 contract: later kinds (presence, click intent, dead clicks, help) are left out and later fields are stripped. An unreachable receiver is asked again on the next flush. `false` sends everything. `inspect()` reports `receiver` and `unsupportedEvents`. |
+| `negotiate` | Default `true`. Before the first send the queue asks `GET {endpoint}/version` which event kinds the receiver accepts and remembers the answer for the tab. A receiver that lists `kinds` gets only those. One without the list, or a 4xx, gets the original version 1 contract: later kinds (presence, click intent, dead clicks, help) are left out and later fields are stripped. An unreachable receiver is asked again on the next flush. `false` sends everything and skips the receiver's mood model. `inspect()` reports `receiver`, `receiverMoodModel` and `unsupportedEvents`. |
 | `autoCapture` | Off by default. `true` or `{ ignore, useText, sections, routes }`. Derives targets for unannotated controls and named sections; see [automatic capture](#automatic-capture). |
 | `domReplay` | Off by default. `true` or `{ roots, maskAllText, images, styles, maxSnapshotBytes, maxMutationBytesPerMinute }`. Records a masked, script-free DOM copy for replay; see [DOM replay](session-replay.md#dom-replay). |
-| `mood` | Off by default. `true` or [mood reader options](mood-recognition.md) to report recognized behavioural states as `mood` and `mood_end` events. Capture also requires `consent({ mood: true })`. |
+| `mood` | Off by default. `true` or [mood reader options](mood-recognition.md) (including `weights` and `model`, see [weights](mood-recognition.md#weights-page-and-server)) to report recognized behavioural states as `mood` and `mood_end` events. Capture also requires `consent({ mood: true })`. |
 | `idleMs` | Default 60 000. Reports `idle` with its duration once input resumes after this long without input while the page is visible (the dashboard shows it as AFK). `false` turns it off. |
 | `clickOutcomes` | Default `true`. Reports `dead_click` when a click on something that looks clickable has no visible effect within one second, and `error_click` when a frontend error follows it. See [derived signals](#derived-signals). |
 | `clickIntent` | Off by default. Predicts clicks from cursor motion and reports each prediction with whether the click came (`click_intent`). |
@@ -73,6 +73,8 @@ Remove `eventToken` when a same-origin proxy adds the scoped ingest credential. 
 | `routeLabel(pathname)` | The default route label: `/orders/7c9e…/items/42` becomes `/orders/:id/items/:id`. |
 | `history(cursor?)`, `capabilities()` | Load paginated sessions or inspect the supported ingest versions and apply the advertised batch limit. |
 | `intentAccuracy()` | This visitor's click prediction record: `accuracy`, the model's `mean` probability, the decayed count `n`, and `adjust(p)` to fit any model probability to them. |
+| `moodModel()` | The mood model the receiver serves on `GET /version` (`{ model, weights }`), or null. Its weights win over `options.mood.weights`. |
+| `connectMoodReader(reader)` | Keeps a standalone mood reader on the receiver's model, now and when it changes. Returns a function that stops it. React `useMood`, Angular `injectMood`, the help component and the debug panel already do this. |
 | `trackHelp(state, trigger, target?)` | Report what a visitor did with a help offer (`shown`, `accepted`, `dismissed`, or `held_out` for the control group) and the mood or fast signal that opened it. The [help component](help.md) calls this for you. |
 | `trackHelpOutcome(offer, outcome, trigger, durationMs, target?)` | Report what followed an offer: `progressed`, `stuck`, `left` or `timeout`. See [does it help?](help.md#does-it-help). |
 | `onSignal(listener)` | Observe derived signals (`dead_click`, `error_click`, `rage_tap`, `tap_miss`, `zoom`) as they happen, for example to feed your own mood reader. Returns a function that stops observing. The tracker's mood capture already uses them. |
@@ -145,7 +147,7 @@ const context = await requestFrameSession('https://parent.example');
 childTracker.start('embedded-checkout', context);
 ```
 
-Import the helpers from `@zll/oculus`. Both trackers must deliver to the same project. The parent matches the exact origin and the iframe window; the child validates the parent's origin and the response nonce. The child uses the received pseudonymous IDs in memory. Detach the binding and stop child capture when consent ends. If a parent session is renewed, restart the child with a fresh context. Positions remain relative to each document.
+Import the helpers from `@zhenglinlei/oculus`. Both trackers must deliver to the same project. The parent matches the exact origin and the iframe window; the child validates the parent's origin and the response nonce. The child uses the received pseudonymous IDs in memory. Detach the binding and stop child capture when consent ends. If a parent session is renewed, restart the child with a fresh context. Positions remain relative to each document.
 
 Native scroll and pinch-to-zoom can cancel contact delivery. For an application-controlled surface, set `touch-action` on that surface and enable `detailedTouch`. Keep native scrolling on the surrounding page. The demo gesture pad exercises this distinction.
 
@@ -155,7 +157,7 @@ The [HTTP contract](../contracts/README.md) lists the serialized fields.
 ## Framework bindings and INP
 
 ```ts
-import { bindReactRouter, bindVueRouter, componentAttributes } from '@zll/oculus';
+import { bindReactRouter, bindVueRouter, componentAttributes } from '@zhenglinlei/oculus';
 
 // Use the relevant adapter for your router.
 const detach = bindReactRouter(tracker, router, location => knownRoutes[location.pathname]);

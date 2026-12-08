@@ -48,7 +48,7 @@ export function chunk<T>(items: T[], size: (item: T) => number, bytes = DOM_CHUN
 }
 
 /**
- * Privacy-first DOM recording: one chunked `dom_snapshot` per page view, then batched `dom_mutations`.
+ * DOM recording: one chunked `dom_snapshot` per page view, then batched `dom_mutations`.
  * See docs/session-replay.md for what is and is not recorded.
  */
 export class DomReplayCapture {

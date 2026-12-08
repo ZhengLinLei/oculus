@@ -1,5 +1,5 @@
 import { MoodEngine, parseResting } from './mood.js';
-import type { MoodClassifier, MoodName, MoodObservation, MoodReading, MoodResting, MoodTarget } from './mood.js';
+import type { MoodClassifier, MoodModel, MoodName, MoodObservation, MoodReading, MoodResting, MoodTarget, MoodWeights } from './mood.js';
 
 export interface MoodReaderOptions {
   scope?: Element | Document;
@@ -20,6 +20,10 @@ export interface MoodReaderOptions {
   reflect?: boolean;
   /** Optional external model; see docs/mood-recognition.md. */
   classifier?: MoodClassifier;
+  /** Weights for the built-in classifier (see `moodWeightTerms`); a model from the receiver wins over them. */
+  weights?: MoodWeights;
+  /** Label reported with these weights. Default `default`, or `custom` with `weights`. */
+  model?: string;
   onReading?: (reading: MoodReading) => void;
   clock?: () => number;
 }
@@ -37,6 +41,11 @@ export interface MoodReader {
   baseline(): { speed: number; resting: MoodResting };
   /** Forgets the personal baseline, in memory and in storage. */
   resetBaseline(): void;
+  /**
+   * Switches to a model from the receiver (its weights win over `weights`); `null` goes back to the front-end
+   * weights. The tracker calls it with what `GET /version` returned. Returns whether it was applied.
+   */
+  useModel(model: MoodModel | null): boolean;
 }
 
 const INTERACTIVE = 'button, a[href], input, select, textarea, summary, label, [role="button"], [role="link"], ' +
@@ -105,7 +114,7 @@ export function createMoodReader(options: MoodReaderOptions = {}): MoodReader {
   const baselineKey = options.baselineKey === undefined ? 'oculus.mood-baseline' : options.baselineKey;
   const stored = readBaseline(baselineKey);
   const engine = new MoodEngine({
-    windowMs: options.windowMs, reactTo: options.reactTo, classifier: options.classifier,
+    windowMs: options.windowMs, reactTo: options.reactTo, classifier: options.classifier, weights: options.weights, model: options.model,
     baselineSpeed: stored.speed, resting: stored.resting, personalize: options.personalize,
     bounds: () => {
       const rect = root.getBoundingClientRect?.();
@@ -270,6 +279,9 @@ export function createMoodReader(options: MoodReaderOptions = {}): MoodReader {
     },
     push(observation) {
       if (listeners) push(observation);
+    },
+    useModel(model) {
+      return engine.useModel(model);
     },
     baseline() {
       return { speed: Math.round(engine.baselineSpeed), resting: { ...engine.resting } };

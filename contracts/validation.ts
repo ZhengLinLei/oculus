@@ -2,9 +2,9 @@ import { telemetryLabel, validBusinessEvent } from './business.js';
 import type { BusinessRegistry } from './business.js';
 import {
   MAX_BATCH, MAX_DOM_ATTRIBUTES, MAX_DOM_ATTRIBUTE_LENGTH, MAX_DOM_MUTATIONS, MAX_DOM_NODES, MAX_DOM_PARTS, MAX_DOM_TEXT,
-  MAX_DOM_VALUE_LENGTH, MAX_REPLAY_BLOCKS, VERSION, fastKinds, helpOffers, helpOutcomes, moodInputs, moodNames, navigationTypes, targetKinds
+  MAX_DOM_VALUE_LENGTH, MAX_MOOD_WEIGHT, MAX_REPLAY_BLOCKS, VERSION, fastKinds, helpOffers, helpOutcomes, moodInputs, moodNames, moodWeightTerms, navigationTypes, targetKinds
 } from './index.js';
-import type { EventBatch } from './index.js';
+import type { EventBatch, MoodModel, MoodWeights } from './index.js';
 
 // Receivers parse untrusted JSON, so these checks take `unknown` and inspect fields loosely.
 type Fields = Record<string, any>;
@@ -220,6 +220,19 @@ function validPointEvent(event: Fields): boolean {
 }
 
 /** Validates one event as a receiver should, including kind-specific fields and the business registry. */
+/** Partial mood weights: known moods and terms only, each a finite number from 0 to MAX_MOOD_WEIGHT. */
+export function validMoodWeights(value: unknown): value is MoodWeights {
+  if (!isRecord(value) || !only(value, Object.keys(moodWeightTerms))) return false;
+  return Object.entries(value).every(([mood, terms]) => isRecord(terms) &&
+    only(terms, moodWeightTerms[mood as keyof typeof moodWeightTerms]) &&
+    Object.values(terms).every(weight => typeof weight === 'number' && Number.isFinite(weight) && weight >= 0 && weight <= MAX_MOOD_WEIGHT));
+}
+
+/** A receiver's mood model: a label for reports and its weights. */
+export function validMoodModel(value: unknown): value is MoodModel {
+  return isRecord(value) && only(value, ['model', 'weights']) && isLabel(value.model) && validMoodWeights(value.weights);
+}
+
 export function validEvent(value: unknown, registry: BusinessRegistry = {}): boolean {
   if (!isRecord(value)) return false;
   const event = value;
@@ -298,8 +311,9 @@ export function validEvent(value: unknown, registry: BusinessRegistry = {}): boo
     case 'gesture':
       return has('gesture', 'durationMs') && count(event.durationMs) && validGesture(event.gesture);
     case 'mood':
-      return has('mood', 'score', 'trigger', 'input') && oneOf(moodNames, event.mood) && ratio(event.score) &&
-        (event.trigger === undefined || oneOf(fastKinds, event.trigger)) && (event.input === undefined || oneOf(moodInputs, event.input));
+      return has('mood', 'score', 'trigger', 'input', 'model') && oneOf(moodNames, event.mood) && ratio(event.score) &&
+        (event.trigger === undefined || oneOf(fastKinds, event.trigger)) && (event.input === undefined || oneOf(moodInputs, event.input)) &&
+        (event.model === undefined || isLabel(event.model));
     case 'mood_end':
       return has('mood', 'durationMs') && oneOf(moodNames, event.mood) && count(event.durationMs);
     case 'form_start':

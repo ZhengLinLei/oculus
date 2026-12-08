@@ -32,7 +32,7 @@ const lite = wrap(await text({ ...iife, minify: true, plugins: [liteModules] }))
 const liteModule = await text({ entryPoints: ['src/bundle.ts'], format: 'esm', plugins: [liteModules] });
 // ES module for bundlers and <script type="module">.
 const esm = await text({ entryPoints: ['src/bundle.ts'], format: 'esm' });
-// Framework bindings import the core ES module next to them, the same file `import '@zll/oculus'`
+// Framework bindings import the core ES module next to them, the same file `import '@zhenglinlei/oculus'`
 // resolves to, so apps keep one copy of it.
 const coreFromPackage = {
   name: 'core-from-package',

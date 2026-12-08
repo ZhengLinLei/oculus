@@ -3,8 +3,8 @@ import { setMaxListeners } from 'node:events';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { gzipSync } from 'node:zlib';
-import * as full from '@zll/oculus';
-import * as lite from '@zll/oculus/lite';
+import * as full from '@zhenglinlei/oculus';
+import * as lite from '@zhenglinlei/oculus/lite';
 import { h, installDom } from './fixtures/fake-dom.mjs';
 
 function storage() {

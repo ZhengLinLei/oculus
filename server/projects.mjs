@@ -7,10 +7,11 @@ import { supportTickets } from './support.mjs';
 import { sectionReferences } from './references.mjs';
 import { projectStorage } from './project-storage.mjs';
 import { operationalReport, startOperations } from './operations.mjs';
-import { isLabel } from '@zll/oculus/contracts';
+import { isLabel } from '@zhenglinlei/oculus/contracts';
 import { sectionMaps, viewportGroup } from '../analytics/analytics.js';
 import { moodSummary } from '../analytics/mood-analytics.js';
 import { eventApi } from './core/event-api.mjs';
+import { readJson, writeAtomic } from './core/files.mjs';
 import { json } from './core/http.mjs';
 
 const slug = /^[a-z0-9][a-z0-9-]{0,62}$/;
@@ -20,6 +21,9 @@ const routes = new Map([
   ['GET /sessions', 'history'],
   ['GET /report-events', 'history'],
   ['GET /mood', 'report'],
+  ['GET /mood-model', 'report'],
+  ['PUT /mood-model', 'admin'],
+  ['DELETE /mood-model', 'admin'],
   ['GET /metrics', 'report'],
   ['GET /health', 'report'],
   ['GET /rollups', 'report'],
@@ -92,7 +96,10 @@ export async function projectHandler({ directory, projects, authorizeHistory, sc
     const api = eventApi({
       initialEvents: storage.events(), registry: project.registry, retentionMs: retentionDays * DAY_MS,
       retentionFor: retention.millisecondsFor, hasRetentionOverrides: retention.hasOverrides, minimumAudience,
-      commit: storage.commit, clockSkewMs: CLOCK_SKEW_MS
+      commit: storage.commit, clockSkewMs: CLOCK_SKEW_MS,
+      // The mood model this project serves to the SDK; an admin publishes it with PUT /mood-model.
+      moodModel: await readJson(join(folder, 'mood-model.json'), null),
+      saveMoodModel: model => writeAtomic(join(folder, 'mood-model.json'), JSON.stringify(model), { sync: true })
     });
     const loadEvents = () => {
       const now = Date.now();

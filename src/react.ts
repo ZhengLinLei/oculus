@@ -1,5 +1,5 @@
-// React bindings. Shipped as `@zll/oculus/react` (dist/react.mjs), with `react` as a peer dependency.
-// The bundle imports the core from ./oculus.mjs, the file `import "@zll/oculus"` resolves to, so an app gets one copy.
+// React bindings. Shipped as `@zhenglinlei/oculus/react` (dist/react.mjs), with `react` as a peer dependency.
+// The bundle imports the core from ./oculus.mjs, the file `import "@zhenglinlei/oculus"` resolves to, so an app gets one copy.
 import { createContext, createElement, useContext, useEffect, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import { Oculus, createMoodReader } from './index.js';
@@ -78,6 +78,7 @@ export function useMood({ scope, enabled = true, ...options }: UseMoodOptions = 
   const [reading, setReading] = useState<MoodReading | null>(null);
   const settings = useRef(options);
   settings.current = options;
+  const oculus = useContext(OculusContext);
 
   useEffect(() => {
     if (!enabled || typeof document === 'undefined') return;
@@ -92,9 +93,14 @@ export function useMood({ scope, enabled = true, ...options }: UseMoodOptions = 
         setReading(next);
       }
     });
+    // The receiver's mood model, as the provider's tracker knows it.
+    const disconnect = oculus?.connectMoodReader(reader);
     reader.start();
-    return () => reader.stop();
-  }, [enabled, scope]);
+    return () => {
+      disconnect?.();
+      reader.stop();
+    };
+  }, [enabled, scope, oculus]);
 
   return reading;
 }

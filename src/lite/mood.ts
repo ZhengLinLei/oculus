@@ -12,3 +12,13 @@ export class MoodEngine {
 export function defaultMoodClassifier(_features: Record<string, number>): never {
   return unavailable('defaultMoodClassifier');
 }
+
+export function moodClassifier(): never {
+  return unavailable('moodClassifier');
+}
+
+export function resolveMoodWeights(): never {
+  return unavailable('resolveMoodWeights');
+}
+
+export const DEFAULT_MOOD_WEIGHTS = {};

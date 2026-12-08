@@ -2,7 +2,8 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { eventApi } from '../server/core/event-api.mjs';
-import { json } from '../server/core/http.mjs';
+import { json, readBody, rejectOversized } from '../server/core/http.mjs';
+import { validMoodModel } from '@zhenglinlei/oculus/contracts';
 import { handleNotes, reportNotes } from '../server/notes.mjs';
 import { operationalReport } from '../server/operations.mjs';
 import { supportTickets } from '../server/support.mjs';
@@ -72,6 +73,27 @@ export function demoHandler({ demo = true, ...options } = {}) {
       case 'POST /api/demo/notes':
         await handleNotes(request, response, await notes, url);
         return true;
+      // The mood model the demo serves on GET /api/version, kept in memory. The dashboard publishes one from labels.
+      case 'GET /api/demo/mood-model':
+        json(response, 200, { mood: api.moodModel() });
+        return true;
+      case 'PUT /api/demo/mood-model':
+      case 'DELETE /api/demo/mood-model': {
+        let model = null;
+        if (request.method === 'PUT') {
+          const body = await readBody(request, 16 * 1024);
+          if (body === null) return rejectOversized(request, response, 'Model too large'), true;
+          try {
+            model = JSON.parse(body.toString('utf8'));
+          } catch {
+            model = undefined;
+          }
+          if (!validMoodModel(model)) return json(response, 400, { error: 'Invalid mood model' }), true;
+        }
+        await api.setMoodModel(model);
+        json(response, 200, { mood: api.moodModel() });
+        return true;
+      }
       case 'POST /api/demo/seed':
         json(response, 200, { accepted: syntheticBatches().reduce((sum, batch) => sum + api.ingest(batch), 0) });
         return true;

@@ -64,10 +64,42 @@ With the demo running, run `npm run test:browser` in a second terminal. It runs 
 
 The benchmark then fills a `MoodEngine` with 8 s of 120 Hz pointer input, presses and scrolls, and times 100 evaluations. It fails if the 95th percentile exceeds 8 ms. It also counts long tasks while the pointer moves at display rate. It prints the numbers, for example `{"evaluateMedianMs":0.2,"evaluateP95Ms":0.8,"longTasks":0}` in Chromium on an M-series Mac. Set `OCULUS_BROWSER=firefox` or `webkit` to run it in another engine. The CI workflow runs it in all three on desktop.
 
-## Publish to npm
+## Releasing
 
-Set up [npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers/) for the `@zll/oculus` package using the GitHub owner, repository and workflow filename `publish-npm.yml`. Allow direct publication. This requires access to the package on npm. For a new package, complete its initial publication before configuring the trusted publisher.
+A release is a GitHub release. Publishing one runs the [Release workflow](../.github/workflows/publish-npm.yml), which:
 
-The package is published as `@zll/oculus` (the unscoped name `oculus` belongs to an unrelated package). The `@zll` scope must exist on npm as your user or organization, and a scoped package's first publication needs `--access public`, which the workflow passes.
+1. checks that the tag is `v` plus the version in `package.json` and that `CHANGELOG.md` has a dated section for it;
+2. installs, builds and runs the test suite and the size budget;
+3. attaches these files to the release:
 
-Before tagging, give the version's section in `CHANGELOG.md` its release date. `npm run release:check` fails while the section is missing or, on a tag, still marked Unreleased. Then push a Git tag that matches the version in `package.json`, such as `v0.1.0` for version `0.1.0`. The workflow checks the changelog, compiles and tests the package, then publishes with provenance: stable versions to `latest` and prereleases to `next`.
+   | Asset | For |
+   | --- | --- |
+   | `oculus.min.js`, `oculus-lite.min.js` | `<script src>` straight from the release (full or lite core). |
+   | `oculus.js` | The readable classic script, for debugging. |
+   | `oculus-debug.js`, `oculus-help.js` | The classic add-ons; load them after the core. |
+   | `oculus-dist-<version>.zip` | All of `dist/`: ES modules, React and Angular bindings, add-ons and type declarations. |
+   | `zhenglinlei-oculus-<version>.tgz` | The exact package published to npm. |
+   | `SHA256SUMS.txt` | Checksums of every asset. |
+
+4. publishes that tarball to npm with provenance: `latest` for a stable version, `next` for a prerelease (`1.1.0-beta.1`, and the GitHub release must be marked pre-release). A version already on npm is skipped, so re-running a failed release only redoes what is missing.
+
+To release:
+
+1. Set `version` in `package.json` (and `package-lock.json`, e.g. `npm version 1.0.0 --no-git-tag-version`).
+2. Move the changes into a `## [1.0.0] - YYYY-MM-DD` section of `CHANGELOG.md`.
+3. Commit and push to `main`.
+4. On GitHub, **Releases → Draft a new release**. Create the tag `v1.0.0` on `main`, use the changelog section as the notes, and **Publish release**. A draft runs nothing.
+
+Do not upload anything by hand: the workflow builds the assets from the tagged commit, and `--clobber` replaces them on a re-run. `npm run release:assets` builds the same files into `release/` locally if you want to look at them first.
+
+Stable links to a version's scripts are `https://github.com/ZhengLinLei/oculus/releases/download/v1.0.0/oculus.min.js`. Locally, the script prints the `sha384` Subresource Integrity hash of each script.
+
+### npm setup, once
+
+The package is published as `@zhenglinlei/oculus` (the unscoped name `oculus` belongs to an unrelated package). The `@zhenglinlei` scope is the npm user `zhenglinlei`, so it exists already.
+
+npm can only configure a trusted publisher for a package that already exists, so the first publication needs a token:
+
+1. On npm, create a granular access token with read and write access to all packages (the package does not exist yet, so it cannot be selected) and save it as the repository secret `NPM_TOKEN`.
+2. Publish the first release; the workflow uses the token.
+3. On npm, under the package's settings, add a trusted publisher: GitHub Actions, owner `ZhengLinLei`, repository `oculus`, workflow `publish-npm.yml`. Then delete the `NPM_TOKEN` secret and revoke the token. Later releases authenticate with the workflow's OIDC identity.

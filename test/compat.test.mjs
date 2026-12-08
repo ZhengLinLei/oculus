@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { baselineKinds, eventKinds, legacyEvent, validEvent } from '@zll/oculus/contracts';
+import { baselineKinds, eventKinds, legacyEvent, validEvent } from '@zhenglinlei/oculus/contracts';
 import { EventQueue } from '../.oculus-build/src/transport.js';
 
 const visitor = '989b8248-f73d-436d-92ab-d2b8502d6c6d';

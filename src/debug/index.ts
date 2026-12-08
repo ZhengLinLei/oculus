@@ -1,4 +1,4 @@
-// Oculus debug addon. Shipped as `@zll/oculus/debug` (dist/debug.mjs) and as a classic script
+// Oculus debug addon. Shipped as `@zhenglinlei/oculus/debug` (dist/debug.mjs) and as a classic script
 // (dist/oculus-debug.js, load it after oculus.js). A developer tool: a panel with the tracker's live state,
 // an annotation checker and the outgoing payloads, plus the debug view overlay. All of it renders in one
 // shadow root with its own styles, is excluded from capture and mood reading, and sends nothing.
@@ -100,12 +100,16 @@ export function attachDebug(options: DebugOptions = {}): DebugHandle {
   // Mood: a local, non-reflecting reader so the page's own data-mood and --mood stay untouched.
   let reading: MoodReading | null = null;
   let reader: MoodReader | undefined;
+  let disconnectModel: (() => void) | undefined;
   const syncReader = () => {
     const needed = state.open || state.view;
     if (needed && !reader) {
       reader = createMoodReader({ reflect: false, baselineKey: null, onReading: next => { reading = next; } });
+      disconnectModel = tracker()?.connectMoodReader(reader);
       reader.start();
     } else if (!needed && reader) {
+      disconnectModel?.();
+      disconnectModel = undefined;
       reader.stop();
       reader = undefined;
       reading = null;
@@ -181,6 +185,7 @@ export function attachDebug(options: DebugOptions = {}): DebugHandle {
       ['Endpoint', info.endpoint],
       ['Pending', String(info.pendingEvents)],
       ['Receiver', Array.isArray(info.receiver) ? info.receiver.length + ' kinds' : info.receiver ?? 'unknown'],
+      ['Mood model', ['none', 'unknown', undefined].includes(info.receiverMoodModel) ? 'front-end weights' : info.receiverMoodModel + ' (server)'],
       ...(info.unsupportedEvents ? [['Left out', String(info.unsupportedEvents)] as [string, string]] : []),
       ['Sent', `${payloads.batches} batches · ${payloads.events} events`],
       ['Features', Object.entries(info.features).filter(([, on]) => on).map(([name]) => name).join(' ') || '—']

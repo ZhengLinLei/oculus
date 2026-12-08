@@ -1,6 +1,7 @@
-import type { FastKind, MoodInput } from '../contracts/index.js';
+import { moodWeightTerms, validMoodModel, validMoodWeights } from '../contracts/index.js';
+import type { FastKind, MoodInput, MoodModel, MoodWeights } from '../contracts/index.js';
 
-export type { FastKind, MoodInput } from '../contracts/index.js';
+export type { FastKind, MoodInput, MoodModel, MoodWeights } from '../contracts/index.js';
 /** Signals the SDK derives elsewhere (see `InsightCapture`) that the mood engine also weighs. */
 export type MoodSignal = 'dead_click' | 'error_click' | 'rage_tap' | 'tap_miss' | 'zoom';
 export type MoodName = 'frustrated' | 'confused' | 'lost' | 'away';
@@ -26,6 +27,8 @@ export interface MoodReading {
   fastKind: FastKind | null;
   /** The most recent kind of input: pointer (mouse or pen), touch or keyboard. Null before any input. */
   input: MoodInput | null;
+  /** The weights that produced this reading (see `MoodEngine.model`). */
+  model: string;
   /** Client pixels, and 0..1 relative to the observed scope. */
   pointer: { x: number; y: number; nx: number; ny: number } | null;
   /** The element last pressed (within 2 s) or under the pointer. */
@@ -59,8 +62,15 @@ export interface MoodEngineOptions {
   windowMs?: number;
   /** Moods that raise `reaction`. Default frustrated, confused and lost. 'away' never does. */
   reactTo?: MoodName[];
-  /** Replaces the built-in class strengths; fast signals still apply. */
+  /**
+   * Replaces the built-in class strengths; fast signals still apply. A custom classifier also ignores `weights`
+   * and models from the receiver, and readings report the model `custom`.
+   */
   classifier?: MoodClassifier;
+  /** Weights for the built-in classifier, layered over the defaults. A model from the receiver wins over them. */
+  weights?: MoodWeights;
+  /** Label for these weights on readings and `mood` events. Default `default`, or `custom` with `weights`. */
+  model?: string;
   /** Typical pointer speed of this person in px/s, used for `paceRatio`. */
   baselineSpeed?: number;
   /** The observed area, for normalized pointer coordinates. */
@@ -117,27 +127,64 @@ const round = (value: number, places = 3) => Math.round(value * 10 ** places) / 
 /** Keyboard focus has no position to compare, so the same control is the same tag and label. */
 const sameFocus = (a: MoodTarget | null, b: MoodTarget | null) => !!a && !!b && a.tag === b.tag && a.label === b.label;
 
+/** Built-in weights of the default classifier. Each multiplies one evidence term; `scale` multiplies the sum. */
+export const DEFAULT_MOOD_WEIGHTS: ResolvedMoodWeights = {
+  frustrated: {
+    scale: 1, disabledPresses: 0.55, pressesSameSpot: 0.35, pressesOnNothing: 0.25, nearMisses: 0.4, deletes: 0.15,
+    invalidRetypes: 0.3, shake: 0.8, deadClicks: 0.45, tapMisses: 0.4, keyRepeats: 0.35
+  },
+  confused: { scale: 1, circling: 0.9, hoverMs: 0.5, turnBacks: 0.45, zooms: 0.3, escapes: 0.3, focusReversals: 0.3 },
+  lost: { scale: 1, revisits: 0.3, scrollReversals: 0.35, sectionsOpened: 0.35, focusRevisits: 0.3 }
+};
+
+/** Every weight set, each term present. */
+export type ResolvedMoodWeights = { [M in keyof typeof moodWeightTerms]: { [T in typeof moodWeightTerms[M][number]]: number } };
+
 /**
- * Built-in, transparent class strengths. Each mood is a saturating weighted sum of named features,
- * so a reading can always be explained by the features that produced it.
+ * Layers partial weights over the defaults, later layers winning term by term. Layers that fail validation
+ * (unknown terms, values outside 0..MAX_MOOD_WEIGHT) are ignored as a whole.
  */
-export function defaultMoodClassifier(f: Record<string, number>): Record<ClassName, number> {
-  const frustrated = saturate(
-    0.55 * f.disabledPresses + 0.35 * Math.max(0, f.pressesSameSpot - 2) + 0.25 * f.pressesOnNothing +
-    0.4 * f.nearMisses + 0.15 * Math.max(0, f.deletes - 3) + 0.3 * f.invalidRetypes + 0.8 * f.shake +
-    // Clicks that did nothing, taps that missed, and the same key pressed on a control that does not respond.
-    0.45 * (f.deadClicks ?? 0) + 0.4 * (f.tapMisses ?? 0) + 0.35 * Math.max(0, (f.keyRepeats ?? 0) - 2));
-  const confused = saturate(
-    0.9 * Math.max(0, f.circling - 0.5) + 0.5 * Math.max(0, (f.hoverMs - 1500) / 1000) + 0.45 * f.turnBacks +
-    // Zooming in to read, backing out with Escape, and tabbing back and forth.
-    0.3 * (f.zooms ?? 0) + 0.3 * (f.escapes ?? 0) + 0.3 * (f.focusReversals ?? 0));
-  // Searching (revisits, scroll reversals, opening section after section) is amplified by a lack of
-  // progress; a long pause alone, such as reading, is not lost.
-  const stall = clamp((f.msSinceProgress - 20_000) / 40_000);
-  const lost = saturate((0.3 * f.revisits + 0.35 * f.scrollReversals + 0.35 * Math.max(0, f.sectionsOpened - 1) +
-    0.3 * (f.focusRevisits ?? 0)) * (0.6 + 0.8 * stall));
-  return { none: 1 - Math.max(frustrated, confused, lost), frustrated, confused, lost };
+export function resolveMoodWeights(...layers: Array<MoodWeights | null | undefined>): ResolvedMoodWeights {
+  const result: ResolvedMoodWeights = {
+    frustrated: { ...DEFAULT_MOOD_WEIGHTS.frustrated }, confused: { ...DEFAULT_MOOD_WEIGHTS.confused }, lost: { ...DEFAULT_MOOD_WEIGHTS.lost }
+  };
+  for (const layer of layers) {
+    if (!layer || !validMoodWeights(layer)) continue;
+    for (const mood of Object.keys(layer) as Array<keyof ResolvedMoodWeights>) {
+      Object.assign(result[mood], layer[mood]);
+    }
+  }
+  return result;
 }
+
+/**
+ * The transparent built-in classifier with the given weights. Each mood is a saturating weighted sum of named
+ * features, so a reading can always be explained by the features that produced it.
+ */
+export function moodClassifier(weights: MoodWeights = {}): MoodClassifier {
+  const { frustrated: w, confused: c, lost: l } = resolveMoodWeights(weights);
+  return f => {
+    const frustrated = saturate(w.scale * (
+      w.disabledPresses * f.disabledPresses + w.pressesSameSpot * Math.max(0, f.pressesSameSpot - 2) +
+      w.pressesOnNothing * f.pressesOnNothing + w.nearMisses * f.nearMisses + w.deletes * Math.max(0, f.deletes - 3) +
+      w.invalidRetypes * f.invalidRetypes + w.shake * f.shake +
+      // Clicks that did nothing, taps that missed, and the same key pressed on a control that does not respond.
+      w.deadClicks * (f.deadClicks ?? 0) + w.tapMisses * (f.tapMisses ?? 0) + w.keyRepeats * Math.max(0, (f.keyRepeats ?? 0) - 2)));
+    const confused = saturate(c.scale * (
+      c.circling * Math.max(0, f.circling - 0.5) + c.hoverMs * Math.max(0, (f.hoverMs - 1500) / 1000) + c.turnBacks * f.turnBacks +
+      // Zooming in to read, backing out with Escape, and tabbing back and forth.
+      c.zooms * (f.zooms ?? 0) + c.escapes * (f.escapes ?? 0) + c.focusReversals * (f.focusReversals ?? 0)));
+    // Searching (revisits, scroll reversals, opening section after section) is amplified by a lack of
+    // progress; a long pause alone, such as reading, is not lost.
+    const stall = clamp((f.msSinceProgress - 20_000) / 40_000);
+    const lost = saturate(l.scale * (l.revisits * f.revisits + l.scrollReversals * f.scrollReversals +
+      l.sectionsOpened * Math.max(0, f.sectionsOpened - 1) + l.focusRevisits * (f.focusRevisits ?? 0)) * (0.6 + 0.8 * stall));
+    return { none: 1 - Math.max(frustrated, confused, lost), frustrated, confused, lost };
+  };
+}
+
+/** The built-in classifier with the built-in weights. */
+export const defaultMoodClassifier: MoodClassifier = moodClassifier();
 
 /** Pure, DOM-free mood recognition over a stream of observations. */
 export class MoodEngine {
@@ -147,7 +194,12 @@ export class MoodEngine {
   private readonly personalize: boolean;
   private readonly windowMs: number;
   private readonly reactTo: ReadonlySet<MoodName>;
-  private readonly classifier: MoodClassifier;
+  private classifier: MoodClassifier;
+  private readonly custom: boolean;
+  private readonly frontWeights?: MoodWeights;
+  private readonly frontModel: string;
+  /** The weights in use: `default`, the front-end label, the receiver's model, or `custom` for a custom classifier. */
+  model: string;
   private readonly bounds?: MoodEngineOptions['bounds'];
   private moves: Move[] = [];
   private presses: Press[] = [];
@@ -171,11 +223,27 @@ export class MoodEngine {
   constructor(options: MoodEngineOptions = {}) {
     this.windowMs = options.windowMs ?? 8000;
     this.reactTo = new Set(options.reactTo ?? ['frustrated', 'confused', 'lost']);
-    this.classifier = options.classifier ?? defaultMoodClassifier;
+    this.custom = typeof options.classifier === 'function';
+    this.frontWeights = options.weights && validMoodWeights(options.weights) ? options.weights : undefined;
+    this.frontModel = options.model ?? (this.frontWeights ? 'custom' : 'default');
+    this.classifier = options.classifier ?? (this.frontWeights ? moodClassifier(this.frontWeights) : defaultMoodClassifier);
+    this.model = this.custom ? 'custom' : this.frontModel;
     this.baselineSpeed = options.baselineSpeed && options.baselineSpeed > 0 ? options.baselineSpeed : DEFAULT_BASELINE;
     this.bounds = options.bounds;
     this.resting = parseResting(options.resting);
     this.personalize = options.personalize !== false;
+  }
+
+  /**
+   * Applies a model from the receiver over the front-end weights, term by term; `null` goes back to the front-end
+   * weights. Ignored with a custom classifier and for invalid models. Returns whether it was applied.
+   */
+  useModel(model: MoodModel | null): boolean {
+    if (this.custom || model !== null && !validMoodModel(model)) return false;
+    this.classifier = model ? moodClassifier(resolveMoodWeights(this.frontWeights, model.weights)) :
+      this.frontWeights ? moodClassifier(this.frontWeights) : defaultMoodClassifier;
+    this.model = model ? model.model : this.frontModel;
+    return true;
   }
 
   push(observation: MoodObservation): void {
@@ -252,7 +320,7 @@ export class MoodEngine {
     const last = this.moves.at(-1);
     return {
       time: now, mood, score: scores[dominant], reaction: round(reaction), scores,
-      fast: round(fast), fastKind, input: this.input,
+      fast: round(fast), fastKind, input: this.input, model: this.model,
       pointer: last ? { x: last.x, y: last.y, ...this.normalize(last.x, last.y) } : null,
       target: this.currentTarget(now), features
     };

@@ -1,23 +1,32 @@
-name: Publish to npm
+name: Release
 
+# Publishing a GitHub release (not a draft) whose tag is v<version from package.json>:
+#   1. checks the changelog, builds and tests,
+#   2. attaches the browser scripts, dist zip, npm tarball and checksums to the release,
+#   3. publishes the package to npm with provenance (`latest`, or `next` for prereleases).
 on:
-  push:
-    tags:
-      - 'v*'
+  release:
+    types: [published]
 
 permissions:
   contents: read
 
+concurrency:
+  group: release-${{ github.event.release.tag_name }}
+  cancel-in-progress: false
+
 jobs:
-  publish:
+  release:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
-      contents: read
-      id-token: write
+      contents: write   # upload release assets
+      id-token: write   # npm trusted publishing and provenance
 
     steps:
       - uses: actions/checkout@v6
         with:
+          ref: ${{ github.event.release.tag_name }}
           persist-credentials: false
 
       - uses: actions/setup-node@v6
@@ -26,21 +35,32 @@ jobs:
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
 
-      - name: Validate release tag
+      # Trusted publishing (OIDC) needs npm 11.5.1 or later.
+      - run: npm install -g npm@^11.5.1
+
+      - name: Validate the release tag
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
         run: |
           version=$(node -p "require('./package.json').version")
-          if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
-            echo "Expected tag v$version, got $GITHUB_REF_NAME" >&2
+          if [[ "$TAG" != "v$version" ]]; then
+            echo "Expected tag v$version, got $TAG" >&2
             exit 1
           fi
           version_without_build=${version%%+*}
           if [[ "$version_without_build" == *-* ]]; then
+            [[ "$PRERELEASE" == "true" ]] || { echo "Version $version is a prerelease: mark the GitHub release as a pre-release" >&2; exit 1; }
             echo 'NPM_DIST_TAG=next' >> "$GITHUB_ENV"
           else
+            [[ "$PRERELEASE" != "true" ]] || { echo "Version $version is stable but the release is marked pre-release" >&2; exit 1; }
             echo 'NPM_DIST_TAG=latest' >> "$GITHUB_ENV"
           fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
 
       - name: Check the changelog
+        env:
+          GITHUB_REF_NAME: ${{ github.event.release.tag_name }}
         run: npm run release:check
 
       - run: npm ci
@@ -48,8 +68,27 @@ jobs:
       - name: Build and test
         run: npm test
 
-      - name: Set package source
-        run: npm pkg set repository.type=git "repository.url=git+${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
+      - name: Bundle size budget
+        run: npm run size
 
-      - name: Publish package
-        run: npm publish --access public --provenance --tag "$NPM_DIST_TAG"
+      - name: Build release assets
+        run: node scripts/release-assets.mjs
+
+      - name: Attach assets to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" release/* --clobber --repo "$GITHUB_REPOSITORY"
+
+      - name: Publish to npm
+        env:
+          # Only for the very first publication, before trusted publishing can be configured on npm.
+          # Afterwards leave the secret unset: npm uses the workflow's OIDC identity.
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          name=$(node -p "require('./package.json').name")
+          if npm view "$name@$VERSION" version >/dev/null 2>&1; then
+            echo "$name@$VERSION is already on npm; skipping (re-run of a release)."
+            exit 0
+          fi
+          npm publish ./release/*.tgz --access public --provenance --tag "$NPM_DIST_TAG"

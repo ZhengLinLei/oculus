@@ -1,9 +1,17 @@
 {
-  "name": "@zll/oculus",
-  "version": "0.1.0",
-  "description": "Privacy-first website interaction analytics SDK with on-device mood recognition, a reference backend and dashboards.",
+  "name": "@zhenglinlei/oculus",
+  "version": "1.0.0",
+  "description": "User interaction analytics SDK: clicks, scroll, heatmaps, DOM session replay and on-device mood recognition, plus a reference backend and dashboards.",
   "type": "module",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ZhengLinLei/oculus.git"
+  },
+  "homepage": "https://github.com/ZhengLinLei/oculus#readme",
+  "bugs": {
+    "url": "https://github.com/ZhengLinLei/oculus/issues"
+  },
   "exports": {
     ".": {
       "types": "./dist/src/index.d.ts",
@@ -53,18 +61,19 @@
     "CHANGELOG.md",
     "LICENSE",
     "docs",
-    "!docs/assets/*.gif",
+    "!docs/assets/*.gif", "!docs/index.html",
     "examples"
   ],
   "scripts": {
-    "build": "tsc && node scripts/bundle.mjs",
+    "build": "tsc && node scripts/bundle.mjs && node scripts/pages.mjs",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.analytics.json",
     "demo": "npm run build && node demo/server.mjs",
     "test": "npm run build && node --test test/*.test.mjs",
     "serve": "npm run build && node server/start.mjs",
     "size": "node scripts/size.mjs --budget",
     "test:browser": "node test/browser-smoke.mjs && node test/browser-mood.mjs",
-    "release:check": "node scripts/release-check.mjs"
+    "release:check": "node scripts/release-check.mjs",
+    "release:assets": "node scripts/release-assets.mjs"
   },
   "peerDependencies": {
     "@angular/core": ">=17",

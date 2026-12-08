@@ -288,6 +288,15 @@
           <p id="replay-evaluation-intro" class="hint"></p>
           <div class="table-wrap"><table id="replay-evaluation-table"></table></div>
           <button type="button" id="replay-label-export" class="btn-small secondary">Download labels (JSON)</button>
+          <h3>Mood model on the server</h3>
+          <p class="hint">The SDK computes mood in the browser with the weights the server serves on <code>GET /version</code>; they win over the weights set in the page. Publishing changes them for every new page view.</p>
+          <p id="replay-model-current"></p>
+          <label class="field inline-field"><span>Labelled stretches a state needs</span><input id="replay-model-min" type="number" min="1" max="100" value="5"></label>
+          <div id="replay-model-suggestion"></div>
+          <div class="replay-label-actions">
+            <button type="button" id="replay-model-publish" class="btn-small" disabled>Publish suggested model</button>
+            <button type="button" id="replay-model-remove" class="btn-small secondary" disabled>Remove server model</button>
+          </div>
         </section>
         <section id="replay-navigation" hidden aria-labelledby="replay-navigation-title">
           <h3 id="replay-navigation-title">Page transitions</h3>

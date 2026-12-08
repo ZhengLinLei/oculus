@@ -314,6 +314,8 @@ function setMoodReader(enabled) {
         showMood(mood);
       }
     });
+    // Same weights as the tracker: the demo server's model when it serves one.
+    oculus.connectMoodReader?.(moodReader);
     moodReader.start();
   } else if (!enabled && moodReader) {
     moodReader.stop();

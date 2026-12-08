@@ -27,7 +27,7 @@ Content type is `application/json`. A batch contains 1–40 events belonging to 
 
 Return HTTP 200 with `{"version":1,"accepted":1}`, where `accepted` counts newly stored events. On errors return a non-2xx status and `{"error":"Short description"}`. The SDK flushes every five seconds and attempts a keepalive flush when the page is hidden. Delivery is best effort. The in-memory queue is capped at 25 batches, and failed requests leave events available for retry on the next flush while capture is active. A 4xx response other than 408 or 429 is treated as permanent. The SDK splits that request until it isolates the refused event, then drops that event, so one invalid event cannot block the queue.
 
-`@zll/oculus/contracts` exports `validBatch(batch, registry)` and `validEvent(event, registry)`, the validation the reference receiver uses, together with `isUuid`, `isLabel` and `isSamplingRate`. Registries are checked with `validBusinessEvent(registry, name, values)`; `exampleRegistry` is a sample. Constants: `VERSION` (1), `MAX_BATCH` (40), `MAX_REPLAY_BLOCKS` (60), `targetKinds`, `moodNames` (`frustrated`, `confused`, `lost`), `fastKinds` (`shake`, `orbit`, `rage`, `disabled`) and the `telemetryLabel` pattern.
+`@zhenglinlei/oculus/contracts` exports `validBatch(batch, registry)` and `validEvent(event, registry)`, the validation the reference receiver uses, together with `isUuid`, `isLabel` and `isSamplingRate`. Registries are checked with `validBusinessEvent(registry, name, values)`; `exampleRegistry` is a sample. Constants: `VERSION` (1), `MAX_BATCH` (40), `MAX_REPLAY_BLOCKS` (60), `targetKinds`, `moodNames` (`frustrated`, `confused`, `lost`), `fastKinds` (`shake`, `orbit`, `rage`, `disabled`) and the `telemetryLabel` pattern.
 
 | Event | Extra fields | Meaning |
 | --- | --- | --- |
@@ -75,6 +75,8 @@ Returns up to 20 summaries per page, most recently created first. Omit `cursor` 
 
 These additive fields and event kinds use the existing version 1 envelope. Receivers advertise compatibility with `GET {endpoint}/version`, which returns `{"versions":[1],"maxBatch":40,"kinds":[...]}`. `kinds` lists every event kind the receiver validates (`eventKinds` from `contracts/index.ts`). The SDK sends only those kinds. When a receiver answers without `kinds`, the SDK falls back to the original version 1 set (`baselineKinds`). It drops later kinds and strips later fields (`legacyEvent`), so an older receiver keeps accepting batches instead of rejecting them. Older batches can omit optional fields.
 
+The answer may also include `mood`: `{ "model": "<label>", "weights": { "<mood>": { "<term>": <0..10> } } }`. `validMoodModel` checks it. It sets the weights of the SDK's mood classifier, and they win over the page's (see [weights](../docs/mood-recognition.md#weights-page-and-server)). Receivers that leave it out keep the page's weights.
+
 | Event or field | Wire fields and constraints |
 | --- | --- |
 | `business` | `name`, `properties`. The client and receiver validate the same registry. Up to 16 enum, boolean or bounded numeric properties. Numeric units are declared in the registry. |
@@ -86,7 +88,7 @@ These additive fields and event kinds use the existing version 1 envelope. Recei
 | `action_result` | `name`, `outcome` of `success` or `error`, and integer `durationMs`. |
 | `performance` | `name` of `FCP`, `LCP` or `CLS`. `value` uses milliseconds for paint timing and a unitless score for layout shift. Updates are observations available from the browser, which can arrive more than once per document. |
 | `frontend_error` | `source` of `script` or `promise`. |
-| `mood` | A recognized behavioural state started. `mood` is `frustrated`, `confused` or `lost`. `score` is in [0, 1] with two decimals. `trigger` is an optional fast signal: `shake`, `orbit`, `rage`, `disabled` or `error`. Optional `input` is `pointer`, `touch` or `keyboard`, the kind of input at the time. The optional target is the annotated element at that spot. Opt-in and consent-gated; see [mood recognition](../docs/mood-recognition.md). |
+| `mood` | A recognized behavioural state started. `mood` is `frustrated`, `confused` or `lost`. `score` is in [0, 1] with two decimals. `trigger` is an optional fast signal: `shake`, `orbit`, `rage`, `disabled` or `error`. Optional `input` is `pointer`, `touch` or `keyboard`, the kind of input at the time. Optional `model` is a label for the weights that produced it (`default`, the page's label or the receiver's model). The optional target is the annotated element at that spot. Opt-in and consent-gated; see [mood recognition](../docs/mood-recognition.md). |
 | `mood_end` | The state ended, changed, or the page view ended. `mood` as above and integer `durationMs`. |
 | Detailed `gesture` | Optional swipe `speed`, `pathLength` and `reversals`. A `drag` carries `distance`, `pathLength` and `reversals`. A `rotate` carries signed `degrees`; a `pinch` may include signed `rotation`. Distances are CSS pixels, speeds are CSS pixels per second. |
 | `pointer.sampleRate` | Optional inclusion probability greater than zero and at most one. Consumers may weight samples by `1 / sampleRate`. |

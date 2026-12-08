@@ -27,7 +27,7 @@ The engine evaluates every 250 ms (`stepMs`) over an 8 s sliding window (`window
 ## API
 
 ```ts
-import { createMoodReader } from '@zll/oculus';
+import { createMoodReader } from '@zhenglinlei/oculus';
 
 const reader = createMoodReader({
   scope: document.querySelector('#checkout')!,   // default: document
@@ -65,7 +65,7 @@ Each `MoodReading` contains `time`, `mood`, `score`, `reaction`, `scores` (`lost
 `MoodEngine` has no DOM dependency, so it can run in tests, in a worker or over recorded data:
 
 ```ts
-import { MoodEngine } from '@zll/oculus';
+import { MoodEngine } from '@zhenglinlei/oculus';
 
 const engine = new MoodEngine();
 engine.push({ type: 'press', time: 0, x: 450, y: 320, interactive: false,
@@ -114,6 +114,31 @@ The demo's `analytics/mood-analytics.js` exports `moodSummary(events)`, which re
 - Inferring a visitor's state can be regulated processing. For example, emotion recognition is restricted in some workplace and education settings under the EU AI Act. The consent step is separate for that reason. Describe the processing in your privacy notice, keep it optional, and do not use it to profile individuals.
 - `start()` does nothing when the browser sends Global Privacy Control. Set `honorGlobalPrivacyControl: false` only if you have another lawful basis.
 
+## Weights: page and server
+
+The built-in classifier is a weighted sum per mood, and its weights are data: one number per evidence term, plus a `scale` that multiplies the mood's whole sum. The terms are listed in `moodWeightTerms` (`@zhenglinlei/oculus/contracts`), and the built-in values are in `DEFAULT_MOOD_WEIGHTS`. Mood is always computed in the browser. Only the weights can come from elsewhere, in this order of priority:
+
+1. **The server.** The receiver can add a model to its `GET {endpoint}/version` answer: `"mood": { "model": "labels-v2", "weights": { "frustrated": { "scale": 0.8 } } }`. It wins over the page, term by term, so the server can retune recognition as it analyses behaviour without a new deploy.
+2. **The page.** `new Oculus(endpoint, { mood: { weights, model } })`, or `createMoodReader({ weights, model })`. `model` is the label to report, default `custom`.
+3. **The built-in defaults** for every term neither sets.
+
+```ts
+const oculus = new Oculus('/analytics/oculus', {
+  mood: { weights: { frustrated: { deadClicks: 0.6 }, lost: { scale: 0.9 } }, model: 'shop-2026-12' }
+});
+```
+
+Weights are partial: terms left out keep the lower-priority value. Each value must be a finite number from 0 to 10, and only known moods and terms are accepted. An invalid layer is ignored as a whole and the next one applies, so a bad server model cannot break recognition. A `scale` of 0 turns a model off; fast signals still apply.
+
+How it reaches the browser:
+
+- When mood is enabled, the tracker asks `GET /version` as soon as it starts, before the first batch. It keeps the answer for the tab and asks again in the background after 30 minutes, so a retuned model reaches long-lived tabs. `negotiate: false` turns the request off, and the page weights then apply.
+- Every `mood` event carries `model`: `default`, the page's label, or the server's. Reports can then compare models, and evaluate a new one before keeping it.
+- `oculus.moodModel()` returns the server's model. `oculus.connectMoodReader(reader)` keeps a standalone reader on it. React `useMood`, Angular `injectMood`, the help component and the debug panel do this already. A reader without a tracker can call `reader.useModel(model)` with the server's answer itself, as the Mood lab does.
+- A custom `classifier` function is your own model: it ignores weights and server models, and readings report `custom`.
+
+The reference backend serves a model per project. `PUT /mood-model` (admin) publishes `{ model, weights }`, `DELETE /mood-model` removes it, and `GET /mood-model` (report) reads it. The model is stored in the project folder. The demo server has the same routes under `/api/demo/mood-model`, kept in memory.
+
 ## Evaluating against labels
 
 The weights are hand-tuned, so measure them on your own sessions before trusting a threshold:
@@ -123,6 +148,10 @@ The weights are hand-tuned, so measure them on your own sessions before trusting
 3. To run the same evaluation elsewhere, call `moodEvaluation(events, labels, { thresholds, toleranceMs })` from `analytics/mood-analytics.js`. It is pure and runs in Node. Each label is `{ pageViewId, start, end, mood }` with times in event time. A recognized state counts as correct when a label of the same state covers it, ± `toleranceMs` (default 2 s). The result also has `best` per state and `confusion[recognized][labelled]`.
 
 Only states at or above the recognition threshold are reported as `mood` events, so the sweep can raise the threshold but not lower it below 0.5. Label at least a few dozen stretches of each state before you read the numbers.
+
+From the evaluation to the server: `suggestMoodModel(evaluation, current, { minLabels })` turns each state's best threshold into a stricter `scale`. With score = 1 − e^(−scale × evidence), the factor ln(0.5) ÷ ln(1 − best) makes a score at the best threshold land at 0.5. Other weights of the current model are kept. Under the table, the demo dashboard shows the served model and the suggestion, with buttons to publish it or remove it. New page views use it at once.
+
+Because states below 0.5 are never reported, labels can only make recognition stricter. A state with low recall needs its term weights raised by hand, then a new evaluation.
 
 ## Limits
 
@@ -138,7 +167,7 @@ Only states at or above the recognition threshold are reported as `mood` events,
 Pass `classifier` to replace the built-in class strengths. It receives the `features` record and returns strengths or probabilities from 0 to 1 for `none`, `lost`, `confused` and `frustrated`. Missing classes count as 0. Fast signals, the `away` rule, mood selection and the reaction smoothing still apply. If the classifier throws, the built-in strengths are used for that step.
 
 ```ts
-import { createMoodReader, defaultMoodClassifier } from '@zll/oculus';
+import { createMoodReader, defaultMoodClassifier } from '@zhenglinlei/oculus';
 
 const reader = createMoodReader({
   classifier: features => {

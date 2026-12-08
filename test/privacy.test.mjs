@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { setMaxListeners } from 'node:events';
 import { readFile, writeFile } from 'node:fs/promises';
 import test from 'node:test';
-import { Oculus, eventKinds } from '@zll/oculus';
+import { Oculus, eventKinds } from '@zhenglinlei/oculus';
 import { h, installDom } from './fixtures/fake-dom.mjs';
 
 // Every value a visitor could consider private carries one of these markers. None may reach the receiver in any

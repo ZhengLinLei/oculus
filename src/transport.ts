@@ -1,5 +1,5 @@
-import { MAX_BATCH, VERSION, eventFor, isUuid, validEvent } from '../contracts/index.js';
-import type { BusinessRegistry, EventBatch, OculusEvent, ReceiverKinds } from '../contracts/index.js';
+import { MAX_BATCH, VERSION, eventFor, isUuid, validEvent, validMoodModel } from '../contracts/index.js';
+import type { BusinessRegistry, EventBatch, MoodModel, OculusEvent, ReceiverKinds } from '../contracts/index.js';
 import { readStorage, writeStorage } from './identity.js';
 
 const MAX_QUEUED_BATCHES = 25;
@@ -7,6 +7,8 @@ const MAX_BODY_BYTES = 48 * 1024;
 const BUFFER_WRITE_DELAY_MS = 1000;
 const RETRY_BASE_MS = 5000;
 const RETRY_MAX_MS = 60_000;
+/** A tab asks the receiver again after this long, so a retuned mood model reaches long-lived tabs. */
+const RECEIVER_MAX_AGE_MS = 30 * 60_000;
 
 /** `unsupported`: events the receiver does not accept (see `negotiate`), left out instead of sent. */
 export type QueueMetrics = { dropped: number; pending: number; retryInMs: number; unsupported: number };
@@ -50,6 +52,9 @@ export class EventQueue {
   private reportedDrops = 0;
   private nextRetry = 0;
   private negotiating?: Promise<boolean>;
+  private mood?: MoodModel | null;
+  private receiverAt = 0;
+  private readonly moodListeners = new Set<(model: MoodModel | null) => void>();
   private receiver?: ReceiverKinds;
   private unsupported = 0;
   /** Extra observers of outgoing bodies, such as the debug addon. */
@@ -127,7 +132,7 @@ export class EventQueue {
     this.reportedDrops = 0;
   }
 
-  async capabilities(signal?: AbortSignal): Promise<{ versions: number[]; maxBatch: number; kinds?: string[] }> {
+  async capabilities(signal?: AbortSignal): Promise<{ versions: number[]; maxBatch: number; kinds?: string[]; mood?: MoodModel }> {
     const response = await fetch(new URL('version', this.base), { headers: this.authorization(), credentials: this.credentials, signal });
     if (!response.ok) throw new Error('Capabilities request failed: ' + response.status);
     const result = await response.json();
@@ -137,7 +142,7 @@ export class EventQueue {
     }
     this.maxBatch = Math.min(MAX_BATCH, result.maxBatch);
     const kinds = Array.isArray(result.kinds) && result.kinds.every((kind: unknown) => typeof kind === 'string') ? result.kinds : undefined;
-    this.remember(kinds ? { kinds: new Set(kinds) } : 'legacy', this.maxBatch);
+    this.remember(kinds ? { kinds: new Set(kinds) } : 'legacy', this.maxBatch, validMoodModel(result.mood) ? result.mood : null);
     return result;
   }
 
@@ -150,21 +155,63 @@ export class EventQueue {
     return this.unsupported;
   }
 
+  /** The receiver's mood model: null when it serves none, undefined until it was asked. */
+  get moodModel(): MoodModel | null | undefined {
+    return this.mood;
+  }
+
+  /** Calls `listener` whenever the receiver's mood model becomes known or changes. Returns a function that stops it. */
+  onMoodModel(listener: (model: MoodModel | null) => void): () => void {
+    this.moodListeners.add(listener);
+    return () => this.moodListeners.delete(listener);
+  }
+
+  /**
+   * Asks the receiver now, without waiting for the first batch, so its mood model applies from the start, and
+   * asks again in the background once the answer is older than 30 minutes. Does nothing when negotiation is off,
+   * the answer is fresh, or a request is under way.
+   */
+  prepare(): void {
+    if (this.options.negotiate === false || this.negotiating) return;
+    if (!this.receiverKinds) this.recall();
+    const signal = this.signal;
+    const fresh = this.receiverKinds && Date.now() - this.receiverAt < RECEIVER_MAX_AGE_MS;
+    if (fresh || !signal || signal.aborted) return;
+    this.negotiating = this.negotiate(signal).finally(() => { this.negotiating = undefined; });
+  }
+
   /** Keeps the receiver's answer for this tab, so later pages do not ask again. */
-  private remember(receiver: ReceiverKinds, maxBatch: number): void {
+  private remember(receiver: ReceiverKinds, maxBatch: number, mood: MoodModel | null = null): void {
     this.receiver = receiver;
+    this.receiverAt = Date.now();
+    this.setMood(mood);
     const kinds = typeof receiver === 'object' ? [...receiver.kinds] : receiver;
-    writeStorage(this.receiverKey, JSON.stringify({ kinds, maxBatch }), false);
+    writeStorage(this.receiverKey, JSON.stringify({ kinds, maxBatch, mood, at: Date.now() }), false);
+  }
+
+  private setMood(mood: MoodModel | null): void {
+    if (this.mood !== undefined && JSON.stringify(this.mood) === JSON.stringify(mood)) return;
+    this.mood = mood;
+    for (const listener of this.moodListeners) {
+      try {
+        listener(mood);
+      } catch {
+        // A listener must not stop delivery.
+      }
+    }
   }
 
   private recall(): void {
     try {
       const saved = JSON.parse(readStorage(this.receiverKey, false) ?? 'null');
       if (!saved || !Number.isSafeInteger(saved.maxBatch) || saved.maxBatch < 1) return;
+      if (!(Date.now() - saved.at < RECEIVER_MAX_AGE_MS)) return;
       if (saved.kinds === 'legacy') this.receiver = 'legacy';
       else if (Array.isArray(saved.kinds) && saved.kinds.every((kind: unknown) => typeof kind === 'string')) this.receiver = { kinds: new Set(saved.kinds) };
       else return;
       this.maxBatch = Math.min(MAX_BATCH, saved.maxBatch);
+      this.receiverAt = saved.at;
+      this.setMood(validMoodModel(saved.mood) ? saved.mood : null);
     } catch {
       // Ask again.
     }
@@ -210,6 +257,8 @@ export class EventQueue {
     const signal = this.signal;
     if (!signal || signal.aborted) return false;
     if (!this.receiverKinds) this.recall();
+    // A known but old answer is refreshed in the background; this batch goes out under the old one.
+    else this.prepare();
     if (!this.receiverKinds) {
       if (!this.negotiating) {
         this.negotiating = this.negotiate(signal).finally(() => { this.negotiating = undefined; });

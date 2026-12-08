@@ -1,4 +1,4 @@
-// Ready-to-use help component. Shipped as `@zll/oculus/help` (dist/help.mjs) and as a classic script
+// Ready-to-use help component. Shipped as `@zhenglinlei/oculus/help` (dist/help.mjs) and as a classic script
 // (dist/oculus-help.js, load it after oculus.js). It watches the visitor's mood on the device and, when someone
 // looks frustrated or confused (or presses a disabled control, or rage-clicks), offers a short contextual tip
 // next to the control they were working on. It renders in its own shadow root and reports only what the
@@ -307,6 +307,7 @@ export function attachHelp(options: HelpOptions = {}): HelpHandle {
     scope: options.scope, reflect: false, baselineKey: null, onReading,
     ignoreSelector: '[data-mood-ignore], oculus-help'
   });
+  const disconnectModel = tracker()?.connectMoodReader(reader);
   reader.start();
   (document.body ?? document.documentElement).append(host);
 
@@ -321,6 +322,7 @@ export function attachHelp(options: HelpOptions = {}): HelpHandle {
     destroy() {
       settle('timeout');
       signals?.stop();
+      disconnectModel?.();
       reader?.stop();
       reader = undefined;
       listeners.abort();

@@ -78,8 +78,13 @@ let reading = null;
 let lastMood = 'neutral';
 const history = [];
 const reader = SDK.createMoodReader ? SDK.createMoodReader({ scope: stage, stepMs: 250, onReading: onReading }) : null;
-if (reader) reader.start();
-else {
+if (reader) {
+  reader.start();
+  // The lab has no tracker, so it asks the demo server for its model itself, as the SDK does on GET /version.
+  fetch('/api/version').then(response => response.json()).then(answer => {
+    if (answer.mood && reader.useModel?.(answer.mood)) $('reading-time').title = 'Weights: ' + answer.mood.model + ' (server)';
+  }).catch(() => {});
+} else {
   $('reader-notice').hidden = false;
   $('reading-time').textContent = 'No reader in this SDK build.';
 }

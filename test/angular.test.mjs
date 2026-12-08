@@ -5,7 +5,7 @@ import test from 'node:test';
 import { ApplicationRef, createEnvironmentInjector, Injector, provideZonelessChangeDetection, runInInjectionContext, signal, ɵINJECTOR_SCOPE } from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
 import { Subject } from 'rxjs';
-import { OCULUS, injectOculus, provideOculus, provideOculusRouter } from '@zll/oculus/angular';
+import { OCULUS, injectOculus, provideOculus, provideOculusRouter } from '@zhenglinlei/oculus/angular';
 
 // A root injector like the one bootstrapApplication creates, with a recording tracker in place of Oculus.
 function app(config, { tracker, router } = {}) {

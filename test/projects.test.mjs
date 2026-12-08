@@ -100,3 +100,22 @@ test('the reference backend serves the operations console from server/console', 
     assert.equal(status, 200, path);
   }
 });
+
+test('an admin publishes the mood model a project serves on /version, and it survives a restart', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'oculus-test-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const tokens = Object.fromEntries(['ingest', 'history', 'report', 'admin'].map(role => [role, randomUUID()]));
+  const config = { directory, projects: [{ workspace: 'local', site: 'docs', environment: 'production', tokens }] };
+  const path = '/api/projects/local/docs/production';
+  const handler = await projectHandler(config);
+  const model = { model: 'labels-v2', weights: { frustrated: { scale: 0.8 }, lost: { revisits: 0.5 } } };
+  assert.equal((await send(handler, 'GET', path + '/version', tokens.ingest)).result.mood, undefined);
+  assert.equal((await send(handler, 'PUT', path + '/mood-model', tokens.report, model)).status, 403);
+  assert.equal((await send(handler, 'PUT', path + '/mood-model', tokens.admin, { model: 'v3', weights: { lost: { nope: 1 } } })).status, 400);
+  assert.equal((await send(handler, 'PUT', path + '/mood-model', tokens.admin, model)).status, 200);
+  assert.deepEqual((await send(handler, 'GET', path + '/version', tokens.ingest)).result.mood, model);
+  const restarted = await projectHandler(config);
+  assert.deepEqual((await send(restarted, 'GET', path + '/mood-model', tokens.report)).result.mood, model);
+  assert.equal((await send(restarted, 'DELETE', path + '/mood-model', tokens.admin)).status, 200);
+  assert.equal((await send(await projectHandler(config), 'GET', path + '/version', tokens.ingest)).result.mood, undefined);
+});

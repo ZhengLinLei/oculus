@@ -203,3 +203,43 @@ export function moodEvaluation(events, labels, options = {}) {
   for (const event of detections) if (event.score >= lowest) confusion[event.mood][labelledAs(event)]++;
   return { views: byView.size, labels: counts, sweep, best, confusion };
 }
+
+const MOOD_ON = 0.5;
+
+/**
+ * Suggests a mood model for the receiver to serve, from an evaluation against labels (`moodEvaluation`). For each
+ * state whose best threshold (by F1) is above the recognition threshold (0.5), it lowers that state's `scale` so a
+ * score at the best threshold becomes 0.5: with score = 1 − e^(−scale × evidence), the factor is
+ * ln(0.5) ÷ ln(1 − best). Other weights of `current` are kept.
+ *
+ * Only `mood` events at or above 0.5 are reported, so labels can make recognition stricter but cannot show how
+ * much more sensitive it should be: a state with low recall needs its term weights raised by hand.
+ *
+ * @param {ReturnType<typeof moodEvaluation>} evaluation
+ * @param {{ model: string, weights: Record<string, Record<string, number>> } | null} [current] the model served now
+ * @param {{ model?: string, minLabels?: number }} [options] label for the new model; labelled stretches a state needs
+ * @returns {{ model: string, weights: Record<string, Record<string, number>>,
+ *   changes: Array<{ mood: string, threshold: number, factor: number, scale: number }>,
+ *   skipped: Array<{ mood: string, reason: string }> }}
+ */
+export function suggestMoodModel(evaluation, current = null, options = {}) {
+  const minLabels = options.minLabels ?? 5;
+  /** @type {Record<string, Record<string, number>>} */
+  const weights = JSON.parse(JSON.stringify(current?.weights ?? {}));
+  const changes = [];
+  const skipped = [];
+  for (const mood of MOODS) {
+    const best = evaluation?.best?.[mood];
+    const labelled = evaluation?.labels?.[mood] ?? 0;
+    if (labelled < minLabels) { skipped.push({ mood, reason: `${labelled} labelled, needs ${minLabels}` }); continue; }
+    if (!best) { skipped.push({ mood, reason: 'no recognized state matched a label' }); continue; }
+    if (best.threshold <= MOOD_ON) { skipped.push({ mood, reason: 'best at the recognition threshold already' }); continue; }
+    const factor = Math.log(0.5) / Math.log(1 - Math.min(best.threshold, 0.99));
+    const previous = weights[mood]?.scale ?? 1;
+    const scale = Math.round(Math.min(10, Math.max(0.05, previous * factor)) * 1000) / 1000;
+    weights[mood] = { ...weights[mood], scale };
+    changes.push({ mood, threshold: best.threshold, factor: Math.round(factor * 1000) / 1000, scale });
+  }
+  const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+  return { model: options.model ?? 'labels-' + stamp, weights, changes, skipped };
+}

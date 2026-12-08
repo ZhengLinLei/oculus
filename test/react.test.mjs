@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
-import { OculusProvider, useMood, useOculus } from '@zll/oculus/react';
+import { OculusProvider, useMood, useOculus } from '@zhenglinlei/oculus/react';
 
 test('the React bindings render on the server without touching browser APIs', () => {
   const seen = [];

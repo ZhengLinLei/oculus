@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import test from 'node:test';
-import { eventKinds } from '@zll/oculus/contracts';
+import { eventKinds } from '@zhenglinlei/oculus/contracts';
 import { createReceiver } from '../examples/receiver-sqlite/receiver.mjs';
 import { exportEvents } from '../examples/warehouse-export/export.mjs';
 
