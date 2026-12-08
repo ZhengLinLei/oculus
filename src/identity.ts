@@ -1,4 +1,5 @@
 import { isSamplingRate, isUuid } from '../contracts/index.js';
+import { randomId } from './uuid.js';
 import type { FrameSession } from './frames.js';
 
 const VISITOR_KEY = 'oculus.visitor.v1';
@@ -67,7 +68,7 @@ export class Identity {
       this.joinedFrame = false;
     }
     const saved = readStorage(this.visitorKey, true);
-    this.visitorId ||= isUuid(saved) ? saved : crypto.randomUUID();
+    this.visitorId ||= isUuid(saved) ? saved : randomId();
     writeStorage(this.visitorKey, this.visitorId, true);
     if (!this.session.id) this.session = this.storedSession() ?? this.session;
   }
@@ -88,7 +89,7 @@ export class Identity {
     let started = false;
     if (!this.session.id || (!this.joinedFrame && time - this.session.last >= SESSION_IDLE_MS)) {
       const rate = this.sessionRate;
-      this.session = { id: crypto.randomUUID(), last: time, rate, included: rate === 1 || (rate > 0 && Math.random() < rate) };
+      this.session = { id: randomId(), last: time, rate, included: rate === 1 || (rate > 0 && Math.random() < rate) };
       started = true;
     }
     if (started || forcePersist || time - this.session.last >= SESSION_WRITE_MS) {

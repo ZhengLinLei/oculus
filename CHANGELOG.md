@@ -10,6 +10,13 @@ The wire contract has its own version (`VERSION` in `contracts/index.ts`, curren
 
 `npm run release:check` checks that this file has a section for the version in `package.json`. The release workflow runs it before publishing; see [releasing](docs/verification.md#releasing).
 
+## [1.0.1] - 2026-12-09
+
+### Fixed
+
+- Pages served over plain HTTP (not a secure context) and Safari/iOS before 15.4 failed with `crypto.randomUUID is not a function`. Identifiers now fall back to `crypto.getRandomValues`, which every browser offers.
+- Demo store: "Load older sessions" showed although it was hidden.
+
 ## [1.0.0] - 2026-12-08
 
 First public version.

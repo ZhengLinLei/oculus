@@ -2,7 +2,7 @@
 
 ## Integration
 
-Build with `npm run build` and import from the package, or serve the standalone `dist/oculus.min.js` using one script tag. React and Angular apps can use [`@zhenglinlei/oculus/react`](react.md) and [`@zhenglinlei/oculus/angular`](angular.md); see [build and packaging](build.md) for every format. See [page replay and script-tag integration](session-replay.md). Browsers need a secure context, such as HTTPS or localhost, for randomized identifiers.
+Build with `npm run build` and import from the package, or serve the standalone `dist/oculus.min.js` using one script tag. React and Angular apps can use [`@zhenglinlei/oculus/react`](react.md) and [`@zhenglinlei/oculus/angular`](angular.md); see [build and packaging](build.md) for every format. See [page replay and script-tag integration](session-replay.md). Serve pages over HTTPS: identifiers use `crypto.randomUUID` there, and fall back to `crypto.getRandomValues` on plain HTTP and in older Safari.
 
 ```ts
 import { Oculus } from '@zhenglinlei/oculus';

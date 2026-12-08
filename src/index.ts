@@ -24,6 +24,7 @@ import { Identity } from './identity.js';
 import type { OculusOptions } from './options.js';
 import { TargetScope } from './targets.js';
 import { EventQueue } from './transport.js';
+import { randomId } from './uuid.js';
 
 export type { OculusOptions } from './options.js';
 export type { QueueMetrics } from './transport.js';
@@ -299,7 +300,7 @@ export class Oculus {
     if (!isLabel(name)) throw new TypeError('Invalid action name');
     checkTarget(target);
     if (!this.listeners) return '';
-    const token = crypto.randomUUID();
+    const token = randomId();
     if (this.actions.size >= MAX_OPEN_ACTIONS) {
       const oldest = this.actions.keys().next().value;
       if (oldest) this.actions.delete(oldest);
@@ -455,12 +456,12 @@ export class Oculus {
     if (!session.included) return;
     const sessionRate = session.rate < 1 ? session.rate : undefined;
     this.queue.append(this.identity.visitorId, session.id, {
-      ...signal, id: crypto.randomUUID(), time, page: this.page, pageViewId: this.pageViewId, target, section, sampleRate, sessionRate
+      ...signal, id: randomId(), time, page: this.page, pageViewId: this.pageViewId, target, section, sampleRate, sessionRate
     });
   }
 
   private beginPage(): void {
-    this.pageViewId = crypto.randomUUID();
+    this.pageViewId = randomId();
     this.scroll.reset();
     this.keyboard.reset();
     const { innerWidth: width, innerHeight: height } = window;

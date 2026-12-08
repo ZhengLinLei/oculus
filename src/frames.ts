@@ -1,4 +1,5 @@
 import { isSamplingRate, isUuid } from '../contracts/index.js';
+import { randomId } from './uuid.js';
 
 export interface FrameSession {
   visitorId: string;
@@ -44,7 +45,7 @@ export function bindFrameSession(
 export async function requestFrameSession(parentOrigin: string, timeoutMs = 2000): Promise<FrameSession> {
   const origin = verifyOrigin(parentOrigin);
   if (window.parent === window) throw new Error('Frame session requests require an embedded page');
-  const nonce = crypto.randomUUID();
+  const nonce = randomId();
   const controller = new AbortController();
   return new Promise((resolve, reject) => {
     const timer = window.setTimeout(() => {

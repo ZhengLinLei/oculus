@@ -1,6 +1,6 @@
 {
   "name": "@zhenglinlei/oculus",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "User interaction analytics SDK: clicks, scroll, heatmaps, DOM session replay and on-device mood recognition, plus a reference backend and dashboards.",
   "type": "module",
   "license": "Apache-2.0",
@@ -61,7 +61,8 @@
     "CHANGELOG.md",
     "LICENSE",
     "docs",
-    "!docs/assets/*.gif", "!docs/index.html",
+    "!docs/assets/*.gif",
+    "!docs/index.html",
     "examples"
   ],
   "scripts": {

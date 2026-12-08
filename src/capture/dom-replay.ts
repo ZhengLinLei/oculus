@@ -2,6 +2,7 @@ import { MAX_DOM_MUTATIONS, MAX_DOM_NODES, MAX_DOM_PARTS } from '../../contracts
 import type { DomMutation, DomNode, DomStyle } from '../../contracts/index.js';
 import { DomSerializer, cleanUrl, stateAt, tagOf } from '../dom-serializer.js';
 import type { CaptureContext } from './context.js';
+import { randomId } from '../uuid.js';
 
 export interface DomReplayOptions {
   /** `body` (default) records the whole page; `annotated` records only `[oculus-replay]` subtrees. */
@@ -156,7 +157,7 @@ export class DomReplayCapture {
       excluded: element => scope.excludesElement(element)
     });
     this.serializer = serializer;
-    this.snapshot = crypto.randomUUID();
+    this.snapshot = randomId();
     const roots = this.options.roots === 'annotated'
       ? Array.from(document.querySelectorAll('[oculus-replay]')).filter(root => !scope.isExcluded(root) &&
         !Array.from(document.querySelectorAll('[oculus-replay]')).some(other => other !== root && other.contains(root)))
